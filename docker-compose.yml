@@ -1,21 +1,63 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: saringkandidat-postgres
+    container_name: kuotakerja-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${POSTGRES_DB:-saringkandidat}
+      POSTGRES_DB: ${POSTGRES_DB:-kuotakerja}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      # Bound to loopback on host port 5436 to avoid colliding with existing VPS Postgres on 5432
+      - "127.0.0.1:${POSTGRES_PORT:-5436}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-saringkandidat}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-kuotakerja}"]
       interval: 5s
       timeout: 5s
       retries: 10
 
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_ROOT_DOMAIN: ${NEXT_PUBLIC_ROOT_DOMAIN:-kuotakerja.com}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://kuotakerja.com}
+        NEXT_PUBLIC_TENANT_URL: ${NEXT_PUBLIC_TENANT_URL:-https://tenant.kuotakerja.com}
+        NEXT_PUBLIC_JOBS_URL: ${NEXT_PUBLIC_JOBS_URL:-https://jobs.kuotakerja.com}
+        NEXT_PUBLIC_CLIENT_URL: ${NEXT_PUBLIC_CLIENT_URL:-https://client.kuotakerja.com}
+        NEXT_PUBLIC_ADMIN_URL: ${NEXT_PUBLIC_ADMIN_URL:-https://admin.kuotakerja.com}
+    container_name: kuotakerja-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      PORT: "3010"
+      HOSTNAME: "0.0.0.0"
+      # Uses internal Docker Compose DNS so the app connects cleanly without host port conflicts
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-kuotakerja}?schema=public
+      STORAGE_DIR: /app/storage/documents
+    ports:
+      # Bound to loopback on port 3010 for sf_nginx / Cloudflare Flexible SSL reverse proxy
+      - "127.0.0.1:${APP_PORT:-3010}:3010"
+    volumes:
+      - uploads_data:/app/storage/documents
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:3010/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
 volumes:
   postgres_data:
+  uploads_data:
