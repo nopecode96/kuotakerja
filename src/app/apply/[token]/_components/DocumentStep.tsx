@@ -5,12 +5,10 @@ import type { DocumentType } from "@prisma/client";
 import {
   AlertTriangle,
   ArrowRight,
-  Camera,
   CheckCircle2,
-  FileCheck2,
   Loader2,
-  RefreshCw,
 } from "lucide-react";
+import { FileDropzone } from "@/components/FileDropzone";
 import { DOCUMENT_META } from "@/lib/screening";
 import type { ApplyDocumentItem } from "./types";
 
@@ -30,7 +28,10 @@ export function DocumentStep({
   onContinueToSchedule,
 }: DocumentStepProps) {
   const [uploadingType, setUploadingType] = useState<DocumentType | null>(null);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadErrors, setUploadErrors] = useState<
+    Partial<Record<DocumentType, string>>
+  >({});
+  const [globalError, setGlobalError] = useState<string | null>(null);
 
   const docByType = new Map(documents.map((d) => [d.type, d]));
   const verifiedCount = requiredDocuments.filter(
@@ -39,9 +40,13 @@ export function DocumentStep({
   const allVerified =
     requiredDocuments.length > 0 && verifiedCount === requiredDocuments.length;
 
-  async function handleFileSelect(docType: DocumentType, file: File | null) {
-    if (!file) return;
-    setUploadError(null);
+  async function handleFileSelect(docType: DocumentType, file: File) {
+    setGlobalError(null);
+    setUploadErrors((prev) => {
+      const next = { ...prev };
+      delete next[docType];
+      return next;
+    });
     setUploadingType(docType);
 
     try {
@@ -61,15 +66,15 @@ export function DocumentStep({
       };
 
       if (!res.ok || !data.document) {
-        setUploadError(
-          data.error || "Gagal mengunggah atau memverifikasi dokumen."
-        );
+        const msg =
+          data.error || "Gagal mengunggah atau memverifikasi dokumen.";
+        setUploadErrors((prev) => ({ ...prev, [docType]: msg }));
         return;
       }
 
       onDocumentUpdated(data.document, Boolean(data.allDocumentsVerified));
     } catch {
-      setUploadError("Koneksi terputus saat mengunggah dokumen.");
+      setGlobalError("Koneksi terputus saat mengunggah dokumen.");
     } finally {
       setUploadingType(null);
     }
@@ -84,7 +89,7 @@ export function DocumentStep({
               Unggah Dokumen Wajib
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Dokumen diverifikasi otomatis oleh AI Vision. Pastikan foto terang dan tidak buram.
+              Tarik &amp; lepas atau pilih foto dokumen. AI Vision memverifikasi keterbacaan &amp; masa berlaku secara otomatis.
             </p>
           </div>
           <span className="shrink-0 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
@@ -93,10 +98,10 @@ export function DocumentStep({
         </div>
       </div>
 
-      {uploadError && (
+      {globalError && (
         <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800">
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-rose-600" />
-          <span>{uploadError}</span>
+          <span>{globalError}</span>
         </div>
       )}
 
@@ -107,6 +112,17 @@ export function DocumentStep({
           const isUploading = uploadingType === docType;
           const isVerified = existing?.verificationStatus === "VERIFIED";
           const isRejected = existing?.verificationStatus === "REJECTED";
+          const dropzoneStatus = isVerified
+            ? "verified"
+            : isRejected
+              ? "rejected"
+              : "idle";
+
+          const actionLabel = isVerified
+            ? `Ganti Foto ${docType}`
+            : isRejected
+              ? `Unggah Ulang ${docType}`
+              : `Unggah Foto ${docType}`;
 
           return (
             <div
@@ -181,50 +197,14 @@ export function DocumentStep({
               )}
 
               <div className="mt-3">
-                <label
-                  className={`flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-semibold transition-colors ${
-                    isUploading || uploadingType !== null
-                      ? "pointer-events-none opacity-50 border-slate-200 bg-slate-50 text-slate-500"
-                      : isVerified
-                        ? "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                        : isRejected
-                          ? "border-rose-300 bg-rose-600 text-white hover:bg-rose-700"
-                          : "border-blue-600 bg-blue-50 text-blue-700 hover:bg-blue-100"
-                  }`}
-                >
-                  {isUploading ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Memverifikasi dengan Gemini AI...
-                    </>
-                  ) : isVerified ? (
-                    <>
-                      <FileCheck2 className="h-4 w-4" />
-                      Ganti Foto {docType}
-                    </>
-                  ) : isRejected ? (
-                    <>
-                      <RefreshCw className="h-4 w-4" />
-                      Unggah Ulang {docType}
-                    </>
-                  ) : (
-                    <>
-                      <Camera className="h-4 w-4" />
-                      Ambil / Pilih Foto {docType}
-                    </>
-                  )}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={uploadingType !== null}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0] ?? null;
-                      e.target.value = "";
-                      void handleFileSelect(docType, f);
-                    }}
-                    className="sr-only"
-                  />
-                </label>
+                <FileDropzone
+                  actionLabel={actionLabel}
+                  isUploading={isUploading}
+                  disabled={uploadingType !== null && !isUploading}
+                  status={dropzoneStatus}
+                  errorMessage={uploadErrors[docType] ?? null}
+                  onFileAccepted={(file) => handleFileSelect(docType, file)}
+                />
               </div>
             </div>
           );
