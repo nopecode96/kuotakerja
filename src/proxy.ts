@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import {
+  buildExternalUrl,
   classifySubdomain,
   extractRequestHost,
   getPortalUrls,
@@ -139,14 +140,16 @@ export async function proxy(request: NextRequest) {
     // Raw localhost convenience fallbacks still enforce auth
     if (isTenantProtectedPath(pathname)) {
       if (!(await hasValidTenantSession(request))) {
-        const loginUrl = new URL("/login", request.url);
+        const loginUrl = buildExternalUrl("/login", request.headers);
         loginUrl.searchParams.set("next", `${pathname}${search}`);
         return NextResponse.redirect(loginUrl);
       }
     }
     if (pathname.startsWith("/admin") && pathname !== "/admin/login") {
       if (!(await hasValidAdminSession(request))) {
-        return NextResponse.redirect(new URL("/admin/login", request.url));
+        return NextResponse.redirect(
+          buildExternalUrl("/admin/login", request.headers)
+        );
       }
     }
 
@@ -173,7 +176,7 @@ export async function proxy(request: NextRequest) {
 
     const validTenant = await hasValidTenantSession(request);
     if (!validTenant) {
-      const loginUrl = new URL("/login", request.url);
+      const loginUrl = buildExternalUrl("/login", request.headers);
       const nextPath = `${pathname}${search}`;
       if (nextPath !== "/") {
         loginUrl.searchParams.set("next", nextPath);
@@ -237,7 +240,9 @@ export async function proxy(request: NextRequest) {
 
     const validAdmin = await hasValidAdminSession(request);
     if (!validAdmin) {
-      return NextResponse.redirect(new URL("/admin/login", request.url));
+      return NextResponse.redirect(
+        buildExternalUrl("/admin/login", request.headers)
+      );
     }
 
     if (pathname === "/") {

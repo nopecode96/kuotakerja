@@ -6,8 +6,38 @@ export function stripPort(rawHost: string): string {
   return rawHost.split(":")[0].trim().toLowerCase();
 }
 
+function parseCfVisitorScheme(cfVisitorHeader: string | null): "http" | "https" | null {
+  if (!cfVisitorHeader) return null;
+  try {
+    const parsed = JSON.parse(cfVisitorHeader) as { scheme?: unknown };
+    if (parsed.scheme === "https") return "https";
+    if (parsed.scheme === "http") return "http";
+  } catch {
+    if (cfVisitorHeader.includes('"https"')) return "https";
+    if (cfVisitorHeader.includes('"http"')) return "http";
+  }
+  return null;
+}
+
+function getConfiguredRoleScheme(role: SubdomainRole): "http" | "https" | null {
+  const urlByRole: Record<SubdomainRole, string | undefined> = {
+    apex: process.env.NEXT_PUBLIC_APP_URL,
+    tenant: process.env.NEXT_PUBLIC_TENANT_URL,
+    jobs: process.env.NEXT_PUBLIC_JOBS_URL,
+    client: process.env.NEXT_PUBLIC_CLIENT_URL,
+    admin: process.env.NEXT_PUBLIC_ADMIN_URL,
+  };
+  const configured = urlByRole[role];
+  if (!configured) return null;
+  if (configured.startsWith("https://")) return "https";
+  if (configured.startsWith("http://")) return "http";
+  return null;
+}
+
 /**
- * Extracts normalized hostname & protocol while respecting X-Forwarded-Host / X-Forwarded-Proto.
+ * Extracts normalized hostname, hostWithPort, and browser-facing protocol.
+ * Supports Cloudflare Flexible SSL (`CF-Visitor: {"scheme":"https"}` + `X-Forwarded-Proto`),
+ * reverse proxies (`sf_nginx`), and local `:3010` development without HTTP->HTTPS loops.
  */
 export function extractRequestHost(headers: {
   get(name: string): string | null;
@@ -21,14 +51,51 @@ export function extractRequestHost(headers: {
   const hostWithPort = forwardedHost || directHost || "localhost:3010";
   const hostname = stripPort(hostWithPort);
 
+  const cfScheme = parseCfVisitorScheme(headers.get("cf-visitor"));
   const forwardedProto = headers
     .get("x-forwarded-proto")
     ?.split(",")[0]
     ?.trim()
     .toLowerCase();
-  const proto = forwardedProto === "https" ? "https" : "http";
+
+  const role = classifySubdomain(hostname);
+  const configuredScheme = getConfiguredRoleScheme(role);
+  const isLocalHostOrPort =
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostWithPort.includes(":3010");
+
+  let proto: "http" | "https" = "http";
+  if (cfScheme === "https" || forwardedProto === "https") {
+    proto = "https";
+  } else if (cfScheme === "http") {
+    proto = "http";
+  } else if (
+    !isLocalHostOrPort &&
+    configuredScheme === "https"
+  ) {
+    // Handles reverse proxies (e.g. nginx) that overwrite X-Forwarded-Proto to $scheme ("http")
+    // when terminating Flexible SSL from Cloudflare on port 80 before proxying to :3010.
+    proto = "https";
+  } else if (forwardedProto === "http") {
+    proto = "http";
+  } else if (configuredScheme === "https") {
+    proto = "https";
+  }
 
   return { hostname, hostWithPort, proto };
+}
+
+/**
+ * Builds an external URL matching the browser-facing protocol and host (avoiding internal
+ * origin schemes like http://0.0.0.0:3010 in redirect Location headers behind Cloudflare).
+ */
+export function buildExternalUrl(
+  pathAndSearch: string,
+  headers: { get(name: string): string | null }
+): URL {
+  const { proto, hostWithPort } = extractRequestHost(headers);
+  return new URL(pathAndSearch, `${proto}://${hostWithPort}`);
 }
 
 /**

@@ -131,6 +131,9 @@ export function clearSessionCookie(
 ): void {
   const hostInfo = requestHeaders ? extractRequestHost(requestHeaders) : null;
   const domain = hostInfo ? getSessionCookieDomain(hostInfo.hostname) : undefined;
+  const isSecure = hostInfo
+    ? hostInfo.proto === "https"
+    : process.env.NODE_ENV === "production";
 
   response.cookies.set({
     name: SESSION_COOKIE_NAME,
@@ -139,6 +142,7 @@ export function clearSessionCookie(
     sameSite: "lax",
     path: "/",
     ...(domain ? { domain } : {}),
+    secure: isSecure,
     maxAge: 0,
   });
 }

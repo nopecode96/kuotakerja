@@ -94,6 +94,9 @@ export function clearAdminCookie(
 ): void {
   const hostInfo = requestHeaders ? extractRequestHost(requestHeaders) : null;
   const domain = hostInfo ? getSessionCookieDomain(hostInfo.hostname) : undefined;
+  const isSecure = hostInfo
+    ? hostInfo.proto === "https"
+    : process.env.NODE_ENV === "production";
 
   response.cookies.set({
     name: ADMIN_COOKIE_NAME,
@@ -102,6 +105,7 @@ export function clearAdminCookie(
     sameSite: "lax",
     path: "/",
     ...(domain ? { domain } : {}),
+    secure: isSecure,
     maxAge: 0,
   });
 }
