@@ -501,7 +501,7 @@ export function AdminDashboardClient({
                       {c.fullName || c.waProfileName || c.waPhone}
                     </p>
                     <span
-                      className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${meta.badgeClass}`}
+                      className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
                     >
                       {meta.label}
                     </span>
@@ -556,7 +556,7 @@ export function AdminDashboardClient({
                 </p>
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                <span className="rounded-md bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-700">
                   {row.type}
                 </span>
                 <span

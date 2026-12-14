@@ -86,7 +86,7 @@ export default function RootLayout({
       lang="id"
       className={`${geistSans.variable} ${geistMono.variable} ${plusJakarta.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-[#faf8f5] text-slate-900 overflow-x-clip">
+      <body className="min-h-full bg-[#faf8f5] text-slate-900 text-base leading-relaxed overflow-x-clip">
         {children}
       </body>
     </html>

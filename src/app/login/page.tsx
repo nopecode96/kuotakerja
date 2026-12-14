@@ -42,8 +42,8 @@ async function LoginContent({
   }
 
   return (
-    <main className="min-h-screen bg-[#faf8f5] text-slate-900 flex flex-col justify-center py-10 px-4 sm:px-6">
-      <div className="mx-auto w-full max-w-5xl grid gap-8 lg:grid-cols-12 items-center">
+    <main className="min-h-screen bg-[#faf8f5] text-slate-900 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-6xl grid gap-10 lg:grid-cols-12 items-center">
         {/* Left: Business Front Value Proposition */}
         <section className="lg:col-span-7 space-y-6">
           <BrandLogo size="lg" subtitle="Platform Rekrutmen Massal B2B" />
@@ -65,21 +65,21 @@ async function LoginContent({
             <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-1.5">
               <MessageSquare className="h-5 w-5 text-emerald-700" />
               <p className="text-sm font-bold text-slate-900">1. WA Magic Link</p>
-              <p className="text-xs text-slate-600">
+              <p className="text-sm text-slate-600 leading-relaxed">
                 1 pelamar unik per proyek = 1 kredit atomik. Tanpa perlu install aplikasi.
               </p>
             </div>
             <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-1.5">
               <ScanEye className="h-5 w-5 text-teal-700" />
               <p className="text-sm font-bold text-slate-900">2. AI Vision OCR</p>
-              <p className="text-xs text-slate-600">
+              <p className="text-sm text-slate-600 leading-relaxed">
                 Cek keterbacaan &amp; masa berlaku e-KTP, SIM, SKCK, hingga Gada Pratama.
               </p>
             </div>
             <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-1.5">
               <CalendarCheck2 className="h-5 w-5 text-amber-600" />
               <p className="text-sm font-bold text-slate-900">3. Shortlist &amp; Closing</p>
-              <p className="text-xs text-slate-600">
+              <p className="text-sm text-slate-600 leading-relaxed">
                 Kunci slot wawancara WIB dan bagikan tautan shortlist read-only ke klien.
               </p>
             </div>
@@ -108,14 +108,14 @@ async function LoginContent({
               <h2 className="text-xl font-bold text-slate-900">
                 Masuk Portal Agensi
               </h2>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-sm text-slate-600">
                 Masuk untuk mengelola lowongan, pipeline kandidat, kredit PAYG, dan shortlist klien.
               </p>
             </div>
 
             <LoginForm redirectTo={nextPath} />
 
-            <div className="rounded-xl bg-[#faf8f5] border border-slate-200/80 p-3 text-[11px] text-slate-600 leading-relaxed">
+            <div className="rounded-xl bg-[#faf8f5] border border-slate-200/80 p-3.5 text-xs text-slate-600 leading-relaxed">
               Sesi agensi dilindungi oleh cookie HTTP-only terenkripsi HMAC. Hubungi admin agensi Anda jika belum memiliki kredensial terdaftar.
             </div>
           </div>

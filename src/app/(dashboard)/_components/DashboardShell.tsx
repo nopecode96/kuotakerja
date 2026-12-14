@@ -230,7 +230,7 @@ export function DashboardShell({
         </button>
         <div className="flex flex-col items-center">
           <BrandLogo size="sm" />
-          <p className="text-[11px] text-slate-500 truncate max-w-[160px] mt-0.5">
+          <p className="text-xs text-slate-500 truncate max-w-[180px] mt-0.5">
             {tenantName}
           </p>
         </div>
@@ -258,7 +258,7 @@ export function DashboardShell({
 
       {/* Main Content */}
       <main className="flex-1 min-w-0">
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mx-auto w-full max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
           {children}
         </div>
       </main>

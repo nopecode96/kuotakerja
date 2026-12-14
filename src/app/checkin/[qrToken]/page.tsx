@@ -59,8 +59,8 @@ async function CheckinContent({
   }
 
   return (
-    <main className="min-h-screen bg-[#faf8f5] text-slate-900 py-8 px-4">
-      <div className="mx-auto max-w-md space-y-5">
+    <main className="min-h-screen bg-[#faf8f5] text-slate-900 py-8 sm:py-10 px-4 sm:px-6">
+      <div className="mx-auto w-full max-w-xl space-y-6">
         <div className="flex justify-center">
           <BrandLogo size="md" subtitle="Check-In Wawancara & Walk-In" />
         </div>
@@ -73,12 +73,12 @@ async function CheckinContent({
             <h1 className="text-xl font-bold text-slate-900">
               {slot.candidate.fullName || slot.candidate.waProfileName}
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-sm text-slate-600">
               {slot.project.title} · {slot.project.tenant.name}
             </p>
           </div>
 
-          <div className="rounded-xl bg-[#faf8f5] border border-slate-200/80 p-4 space-y-2 text-xs text-slate-700">
+          <div className="rounded-xl bg-[#faf8f5] border border-slate-200/80 p-4 space-y-2.5 text-sm text-slate-700">
             <div className="flex items-center gap-2 font-semibold text-slate-900">
               <CalendarCheck2 className="h-4 w-4 text-emerald-700 shrink-0" />
               <span>{formatWibDate(slot.startTime)}</span>

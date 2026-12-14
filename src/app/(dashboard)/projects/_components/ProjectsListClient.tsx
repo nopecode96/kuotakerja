@@ -166,38 +166,38 @@ export function ProjectsListClient({
                           {project.code}
                         </span>
                         <span
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
                         >
                           {meta.label}
                         </span>
                         {project.category && (
-                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-800">
+                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
                             {project.category}
                           </span>
                         )}
                       </div>
-                      <h2 className="text-base font-bold text-slate-900">
+                      <h2 className="text-lg font-bold text-slate-900">
                         {project.title}
                       </h2>
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                      <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
                         {project.clientName && (
                           <span>Klien: {project.clientName}</span>
                         )}
                         {project.location && (
                           <span className="inline-flex items-center gap-1">
-                            <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                            <MapPin className="h-4 w-4 text-slate-400" />
                             {project.location}
                           </span>
                         )}
                       </div>
                       {project.placementLocations.length > 1 && (
-                        <div className="flex flex-wrap gap-1 pt-0.5">
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
                           {project.placementLocations.map((loc) => (
                             <span
                               key={loc}
-                              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-700"
+                              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700"
                             >
-                              <MapPin className="h-2.5 w-2.5 text-emerald-600" />
+                              <MapPin className="h-3 w-3 text-emerald-600" />
                               {loc}
                             </span>
                           ))}
@@ -208,13 +208,13 @@ export function ProjectsListClient({
 
                   {/* Required Docs */}
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-medium text-slate-500 mr-1">
+                    <span className="text-xs font-medium text-slate-500 mr-1">
                       Dokumen:
                     </span>
                     {project.requiredDocuments.map((doc) => (
                       <span
                         key={doc}
-                        className="rounded-md bg-teal-50 border border-teal-200/70 px-2 py-0.5 text-[11px] font-semibold text-teal-800"
+                        className="rounded-md bg-teal-50 border border-teal-200/70 px-2.5 py-0.5 text-xs font-semibold text-teal-800"
                       >
                         {doc}
                       </span>

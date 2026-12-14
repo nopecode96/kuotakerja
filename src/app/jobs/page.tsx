@@ -103,28 +103,28 @@ async function JobsPortalContent({
   }));
 
   return (
-    <main className="min-h-screen bg-[#faf8f5] text-slate-900 py-8 px-4">
-      <div className="mx-auto max-w-4xl space-y-8">
+    <main className="min-h-screen bg-[#faf8f5] text-slate-900 py-8 sm:py-10 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-7xl space-y-8">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <Link href={urls.apex}>
             <BrandLogo size="md" subtitle="Portal Pelamar Kerja" />
           </Link>
           <Link
             href={urls.apex}
-            className="text-xs font-semibold text-slate-600 hover:text-slate-900"
+            className="text-sm font-semibold text-slate-600 hover:text-slate-900"
           >
             Tentang KuotaKerja →
           </Link>
         </header>
 
         <section className="space-y-3">
-          <span className="inline-block rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-800">
+          <span className="inline-block rounded-full bg-emerald-50 border border-emerald-200 px-3.5 py-1 text-xs font-semibold text-emerald-800">
             Tanpa Install Aplikasi · Tanpa Buat Akun
           </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
             Lamar Kerja &amp; Pilih Jadwal Interview Mandiri
           </h1>
-          <p className="text-sm text-slate-600 max-w-2xl">
+          <p className="text-base text-slate-600 max-w-3xl leading-relaxed">
             Sudah menerima tautan pribadi di WhatsApp? Tempel token Anda di bawah ini, atau cari lowongan aktif di seluruh Indonesia berdasarkan kota, provinsi, dan kategori posisi.
           </p>
         </section>
@@ -132,7 +132,7 @@ async function JobsPortalContent({
         <JobsTokenLookup />
 
         <div className="space-y-4">
-          <h2 className="text-base font-bold text-slate-900">
+          <h2 className="text-lg font-bold text-slate-900">
             Lowongan Aktif Tersedia ({jobItems.length})
           </h2>
           <JobsFilterList

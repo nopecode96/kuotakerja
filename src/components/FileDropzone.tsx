@@ -238,7 +238,7 @@ export function FileDropzone({
 
           {/* Copy + Metadata */}
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-slate-900">
+            <p className="text-sm font-semibold text-slate-900">
               {isUploading
                 ? "Mengunggah & memverifikasi dengan Gemini AI..."
                 : isDragging
@@ -247,7 +247,7 @@ export function FileDropzone({
             </p>
 
             {selectedFile ? (
-              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-600 truncate">
+              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-600 truncate">
                 <FileImage className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                 <span className="truncate font-medium">{selectedFile.name}</span>
                 <span className="shrink-0 text-slate-400">
@@ -255,7 +255,7 @@ export function FileDropzone({
                 </span>
               </p>
             ) : (
-              <p className="mt-0.5 text-[11px] text-slate-500 leading-snug">
+              <p className="mt-0.5 text-xs text-slate-500 leading-snug">
                 {helperText}
               </p>
             )}

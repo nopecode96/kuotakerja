@@ -95,7 +95,7 @@ export function BrandLogo({
             )}
           </p>
           {subtitle && (
-            <p className="text-[11px] font-medium text-teal-700">{subtitle}</p>
+            <p className="text-xs font-medium text-teal-700">{subtitle}</p>
           )}
         </div>
       )}

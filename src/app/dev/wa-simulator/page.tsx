@@ -111,8 +111,8 @@ async function WaSimulatorContent() {
   ]);
 
   return (
-    <main className="min-h-screen bg-[#faf8f5] py-8 px-4">
-      <div className="mx-auto max-w-6xl space-y-6">
+    <main className="min-h-screen bg-[#faf8f5] py-8 sm:py-10 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-7xl space-y-6">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2.5">

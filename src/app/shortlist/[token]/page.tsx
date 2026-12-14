@@ -227,8 +227,8 @@ async function ShortlistContent({
   };
 
   return (
-    <main className="min-h-screen bg-[#faf8f5] text-slate-900 py-8 px-4">
-      <div className="mx-auto max-w-4xl space-y-6">
+    <main className="min-h-screen bg-[#faf8f5] text-slate-900 py-8 sm:py-10 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-6xl space-y-6">
         <header className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <BrandLogo size="sm" />

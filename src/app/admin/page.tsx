@@ -115,8 +115,8 @@ async function AdminContent() {
   const data = await loadAdminData();
 
   return (
-    <main className="min-h-screen bg-[#faf8f5] text-slate-900 py-8 px-4 sm:px-6">
-      <div className="mx-auto max-w-6xl space-y-6">
+    <main className="min-h-screen bg-[#faf8f5] text-slate-900 py-8 sm:py-10 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-7xl space-y-6">
         <BrandLogo size="md" subtitle="SaaS Admin Portal" />
         <AdminDashboardClient
           health={data.health}

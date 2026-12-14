@@ -207,7 +207,7 @@ export function NewProjectForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 max-w-3xl">
+    <form onSubmit={handleSubmit} className="space-y-6 max-w-5xl">
       <div className="flex items-center gap-3">
         <Link
           href="/projects"

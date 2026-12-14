@@ -138,22 +138,22 @@ async function JobDetailContent({
   };
 
   return (
-    <main className="min-h-screen bg-[#faf8f5] text-slate-900 py-8 px-4">
+    <main className="min-h-screen bg-[#faf8f5] text-slate-900 py-8 sm:py-10 px-4 sm:px-6 lg:px-8">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="mx-auto w-full max-w-5xl space-y-6">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <Link href={urls.jobs}>
             <BrandLogo size="md" subtitle="Detail Lowongan Kerja" />
           </Link>
           <Link
             href="/jobs"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
+            <ArrowLeft className="h-4 w-4" />
             Semua Lowongan
           </Link>
         </header>
@@ -212,52 +212,52 @@ async function JobDetailContent({
           </div>
 
           {project.description && (
-            <section className="space-y-2 border-t border-slate-100 pt-5">
-              <h2 className="text-sm font-bold text-slate-900">
-                Deskripsi Posisi
-              </h2>
-              <p className="text-sm text-slate-600 whitespace-pre-line leading-relaxed">
-                {project.description}
-              </p>
-            </section>
+          <section className="space-y-2 border-t border-slate-100 pt-5">
+            <h2 className="text-base font-bold text-slate-900">
+              Deskripsi Posisi
+            </h2>
+            <p className="text-sm sm:text-base text-slate-600 whitespace-pre-line leading-relaxed">
+              {project.description}
+            </p>
+          </section>
           )}
 
           <section className="grid gap-4 sm:grid-cols-2 border-t border-slate-100 pt-5">
-            <div className="rounded-xl border border-slate-200/80 bg-[#faf8f5] p-4 space-y-2.5">
+            <div className="rounded-xl border border-slate-200/80 bg-[#faf8f5] p-5 space-y-2.5">
               <div className="flex items-center gap-2">
-                <FileCheck2 className="h-4 w-4 text-emerald-700" />
-                <h2 className="text-sm font-bold text-slate-900">
+                <FileCheck2 className="h-4.5 w-4.5 text-emerald-700" />
+                <h2 className="text-base font-bold text-slate-900">
                   Dokumen Wajib Diverifikasi
                 </h2>
               </div>
-              <ul className="space-y-1.5">
+              <ul className="space-y-2">
                 {project.requiredDocuments.map((doc) => (
                   <li
                     key={doc}
-                    className="flex items-center gap-2 text-xs text-slate-700"
+                    className="flex items-center gap-2 text-sm text-slate-700"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
                     <span>{DOCUMENT_META[doc]?.label || doc}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
-            <div className="rounded-xl border border-slate-200/80 bg-[#faf8f5] p-4 space-y-2.5">
+            <div className="rounded-xl border border-slate-200/80 bg-[#faf8f5] p-5 space-y-2.5">
               <div className="flex items-center gap-2">
-                <CalendarClock className="h-4 w-4 text-teal-700" />
-                <h2 className="text-sm font-bold text-slate-900">
+                <CalendarClock className="h-4.5 w-4.5 text-teal-700" />
+                <h2 className="text-base font-bold text-slate-900">
                   Jadwal Wawancara Tersedia ({project.interviewSlots.length})
                 </h2>
               </div>
               {project.interviewSlots.length === 0 ? (
-                <p className="text-xs text-slate-500">
+                <p className="text-sm text-slate-500">
                   Slot wawancara akan diinformasikan setelah Anda mengirim lamaran via WhatsApp.
                 </p>
               ) : (
-                <ul className="space-y-1.5">
+                <ul className="space-y-2">
                   {project.interviewSlots.map((slot) => (
-                    <li key={slot.id} className="text-xs text-slate-700">
+                    <li key={slot.id} className="text-sm text-slate-700">
                       <span className="font-semibold">
                         {formatWibDate(slot.startTime)}
                       </span>{" "}
@@ -271,10 +271,10 @@ async function JobDetailContent({
 
           {knockoutQuestions.length > 0 && (
             <section className="space-y-2 border-t border-slate-100 pt-5">
-              <h2 className="text-sm font-bold text-slate-900">
+              <h2 className="text-base font-bold text-slate-900">
                 Ringkasan Kualifikasi Awal
               </h2>
-              <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600">
+              <ul className="list-disc pl-5 space-y-1.5 text-sm text-slate-600">
                 {knockoutQuestions.map((q) => (
                   <li key={q.id}>{q.question}</li>
                 ))}

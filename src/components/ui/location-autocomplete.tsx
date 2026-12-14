@@ -352,7 +352,7 @@ export function LocationAutocomplete(props: LocationAutocompleteProps) {
       </div>
 
       {helperText && (
-        <p className="text-[11px] text-slate-500">{helperText}</p>
+        <p className="text-xs text-slate-500">{helperText}</p>
       )}
 
       {isOpen && (
@@ -405,7 +405,7 @@ export function LocationAutocomplete(props: LocationAutocompleteProps) {
                     <span className="truncate">{opt.label}</span>
                   </span>
                   <span
-                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badge.cls}`}
+                    className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badge.cls}`}
                   >
                     {badge.label}
                   </span>

@@ -150,7 +150,7 @@ async function LandingPageContent() {
             className="absolute inset-0 bg-gradient-to-br from-slate-950/95 via-slate-950/85 to-emerald-950/80"
           />
 
-          <div className="relative mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:py-24">
+          <div className="relative mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
             <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
               <div className="lg:col-span-6 space-y-6 kk-enter">
                 <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-200">
@@ -214,7 +214,7 @@ async function LandingPageContent() {
         {/* 2. GEO / AEO DEFINITION + E-E-A-T TRANSPARENCY STRIP (ASYMMETRIC SPLIT) */}
         <section
           id="definisi"
-          className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-18"
+          className="mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 sm:py-18 lg:px-8"
         >
           <div className="grid gap-8 lg:grid-cols-12 items-start">
             <article className="lg:col-span-7 space-y-4">
@@ -273,7 +273,7 @@ async function LandingPageContent() {
           id="fitur"
           className="border-y border-slate-200/80 bg-white py-16 sm:py-20"
         >
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-8">
+          <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
             <div className="max-w-2xl space-y-2">
               <span className="text-xs font-bold uppercase tracking-wider text-teal-800">
                 Perbandingan Operasional Nyata
@@ -350,7 +350,7 @@ async function LandingPageContent() {
         {/* 4. INTERACTIVE 4-STEP END-TO-END WORKFLOW SHOWCASE */}
         <section
           id="cara-kerja"
-          className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20 space-y-10"
+          className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8 space-y-10"
         >
           <div className="max-w-2xl space-y-2">
             <span className="text-xs font-bold uppercase tracking-wider text-teal-800">
@@ -372,7 +372,7 @@ async function LandingPageContent() {
           id="kalkulator"
           className="border-y border-slate-200/80 bg-white py-16 sm:py-20"
         >
-          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
             <RoiCalculator />
           </div>
         </section>
@@ -380,7 +380,7 @@ async function LandingPageContent() {
         {/* 6. TRANSPARENT CREDIT-BASED PRICING TIERS */}
         <section
           id="harga"
-          className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20 space-y-10"
+          className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8 space-y-10"
         >
           <div className="text-center max-w-2xl mx-auto space-y-2">
             <span className="text-xs font-bold uppercase tracking-wider text-teal-800">
@@ -527,7 +527,7 @@ async function LandingPageContent() {
         </section>
 
         {/* 7. FAQ SECTION (SYNCED WITH JSON-LD) */}
-        <section id="faq" className="mx-auto max-w-4xl px-4 pb-16 sm:px-6 space-y-6">
+        <section id="faq" className="mx-auto w-full max-w-5xl px-4 pb-16 sm:px-6 lg:px-8 space-y-6">
           <div className="text-center space-y-2">
             <span className="text-xs font-bold uppercase tracking-wider text-teal-800">
               Pertanyaan Umum (FAQ)
@@ -541,7 +541,7 @@ async function LandingPageContent() {
         </section>
 
         {/* 8. DARK CONTRAST CLOSING CALLOUT WITH PHOTO BACKDROP */}
-        <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+        <section className="mx-auto w-full max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
           <div className="relative isolate overflow-hidden rounded-3xl bg-slate-950 text-white shadow-xl">
             <Image
               src="/images/landing/closing-briefing.webp"
@@ -587,14 +587,14 @@ async function LandingPageContent() {
       </main>
 
       {/* 9. E-E-A-T FOOTER + PORTAL SWITCHER */}
-      <footer className="border-t border-slate-200 bg-white py-10 px-4 sm:px-6">
-        <div className="mx-auto max-w-6xl grid gap-8 md:grid-cols-12 items-start">
+      <footer className="border-t border-slate-200 bg-white py-12 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto w-full max-w-7xl grid gap-8 md:grid-cols-12 items-start">
           <div className="md:col-span-5 space-y-3">
             <BrandLogo size="sm" suffix=".com" subtitle="Otomatisasi Rekrutmen B2B" />
-            <p className="text-xs text-slate-600 leading-relaxed max-w-sm">
+            <p className="text-sm text-slate-600 leading-relaxed max-w-md">
               KuotaKerja adalah platform perangkat lunak B2B untuk otomatisasi screening pelamar via WhatsApp, verifikasi dokumen AI Vision, dan penjadwalan wawancara bagi agensi outsourcing dan HR Indonesia.
             </p>
-            <div className="text-xs text-slate-600 space-y-0.5">
+            <div className="text-sm text-slate-600 space-y-1">
               <p>
                 Kontak Operasional:{" "}
                 <a

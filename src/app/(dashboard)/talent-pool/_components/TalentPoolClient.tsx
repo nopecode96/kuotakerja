@@ -435,7 +435,7 @@ export function TalentPoolClient({
 
                   <div className="flex-1 min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-bold text-slate-900">
+                      <p className="text-base font-bold text-slate-900">
                         {candidate.fullName ||
                           candidate.waProfileName ||
                           candidate.waPhone}
@@ -443,21 +443,21 @@ export function TalentPoolClient({
                       <div className="flex flex-wrap items-center gap-1.5">
                         {selectedTargetProject && (
                           <span
-                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${matchStyle.badgeClass}`}
+                            className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${matchStyle.badgeClass}`}
                           >
                             {matchStyle.shortPrefix}
                             {match.label}
                           </span>
                         )}
                         <span
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
                         >
                           {meta.label}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
                       <span className="inline-flex items-center gap-1">
                         <Phone className="h-3.5 w-3.5 text-slate-400" />
                         {candidate.waPhone}
@@ -480,13 +480,13 @@ export function TalentPoolClient({
 
                     {candidate.preferredLocations.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-xs text-slate-500">
                           Bersedia di:
                         </span>
                         {candidate.preferredLocations.map((pref) => (
                           <span
                             key={`${pref.provinceId}:${pref.regencyId ?? ""}`}
-                            className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-700"
+                            className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700"
                           >
                             {pref.label}
                           </span>
@@ -495,7 +495,7 @@ export function TalentPoolClient({
                     )}
 
                     {candidate.talentPoolNotes && (
-                      <p className="whitespace-pre-line rounded-lg bg-[#faf8f5] border border-slate-200/70 px-2.5 py-1.5 text-[11px] text-slate-600">
+                      <p className="whitespace-pre-line rounded-lg bg-[#faf8f5] border border-slate-200/70 px-3 py-2 text-xs text-slate-600">
                         {candidate.talentPoolNotes}
                       </p>
                     )}
