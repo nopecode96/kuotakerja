@@ -15,14 +15,15 @@ import { AdminLoginForm } from "./_components/AdminLoginForm";
 
 async function AdminLoginContent() {
   await connection();
-  const { hostname } = extractRequestHost(await headers());
+  const hdrs = await headers();
+  const { hostname } = extractRequestHost(hdrs);
   const role = classifySubdomain(hostname);
   const target = role === "admin" ? "/" : "/admin";
 
   if (await isAdminAuthenticated()) {
     redirect(target);
   }
-  const urls = getPortalUrls();
+  const urls = getPortalUrls(hdrs);
 
   return (
     <main className="min-h-screen bg-[#faf8f5] flex items-center justify-center p-4">

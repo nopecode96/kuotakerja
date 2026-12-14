@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -31,10 +32,8 @@ async function JobDetailContent({
   params: Promise<{ id: string }>;
 }) {
   await connection();
-  const [{ id }, urls] = await Promise.all([
-    params,
-    Promise.resolve(getPortalUrls()),
-  ]);
+  const [{ id }, hdrs] = await Promise.all([params, headers()]);
+  const urls = getPortalUrls(hdrs);
 
   const now = new Date();
   const project = await prisma.project.findFirst({

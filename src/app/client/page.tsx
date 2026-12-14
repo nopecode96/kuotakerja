@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { connection } from "next/server";
 import { CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
@@ -8,7 +9,7 @@ import { ClientTokenLookup } from "./_components/ClientTokenLookup";
 
 async function ClientPortalContent() {
   await connection();
-  const urls = getPortalUrls();
+  const urls = getPortalUrls(await headers());
 
   return (
     <main className="min-h-screen bg-[#faf8f5] text-slate-900 py-10 px-4 sm:px-6 lg:px-8">

@@ -104,7 +104,7 @@ export async function proxy(request: NextRequest) {
   const { hostname } = extractRequestHost(request.headers);
   const role = classifySubdomain(hostname);
   const { pathname, search } = request.nextUrl;
-  const urls = getPortalUrls();
+  const urls = getPortalUrls(request.headers);
 
   // -------------------------------------------------------------------------
   // 1. APEX DOMAIN (kuotakerja.com / www.kuotakerja.com / localhost)

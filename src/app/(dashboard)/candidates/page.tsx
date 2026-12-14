@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import { ReplacementClaimStatus } from "@prisma/client";
 import { Loader2 } from "lucide-react";
@@ -15,7 +16,7 @@ import {
 } from "./_components/CandidatesPipelineClient";
 
 async function loadPipelineData() {
-  const tenant = await requireDashboardTenant();
+  const [tenant, hdrs] = await Promise.all([requireDashboardTenant(), headers()]);
 
   const [candidates, projects, openClaims] = await Promise.all([
     prisma.candidate.findMany({
@@ -138,8 +139,8 @@ async function loadPipelineData() {
       closedBy: c.closedBy,
       rejectionReason: c.rejectionReason,
       magicLinkToken: c.magicLinkToken,
-      magicLinkUrl: buildJobsMagicLink(c.magicLinkToken),
-      shortlistUrl: buildClientShortlistUrl(c.project.shortlistToken),
+      magicLinkUrl: buildJobsMagicLink(c.magicLinkToken, hdrs),
+      shortlistUrl: buildClientShortlistUrl(c.project.shortlistToken, hdrs),
       aiMatchScore: c.aiMatchScore,
       aiSummary: c.aiSummary,
       pdpConsentAt: c.pdpConsentAt?.toISOString() ?? null,

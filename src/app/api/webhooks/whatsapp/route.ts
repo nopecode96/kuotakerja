@@ -179,6 +179,7 @@ export async function POST(request: NextRequest) {
           waMessageId: msg.id ?? null,
           messageBody: messageText,
           rawPayload: jsonPayload as Prisma.InputJsonValue,
+          requestHeaders: request.headers,
         });
 
         results.push(result);

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { connection } from "next/server";
 import { ProjectStatus, SlotStatus } from "@prisma/client";
@@ -32,10 +33,8 @@ async function JobsPortalContent({
   searchParams: Promise<JobsSearchParams>;
 }) {
   await connection();
-  const [sp, urls] = await Promise.all([
-    searchParams,
-    Promise.resolve(getPortalUrls()),
-  ]);
+  const [sp, hdrs] = await Promise.all([searchParams, headers()]);
+  const urls = getPortalUrls(hdrs);
 
   const initialRegion =
     sp.provinceId || sp.regencyId

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import { SlotStatus } from "@prisma/client";
 import { AlertCircle, Clock, Loader2 } from "lucide-react";
@@ -203,7 +204,7 @@ async function ApplyContent({
     })),
   };
 
-  const urls = getPortalUrls();
+  const urls = getPortalUrls(await headers());
   const qrCheckinSvg = candidate.interviewSlot?.qrCheckinToken
     ? await generateCheckinQrSvg(
         `${urls.jobs}/checkin/${candidate.interviewSlot.qrCheckinToken}`

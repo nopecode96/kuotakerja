@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { connection } from "next/server";
 import { CandidateStatus, ProjectStatus, ReplacementClaimStatus } from "@prisma/client";
@@ -99,7 +100,7 @@ async function loadOverviewData() {
 
 async function OverviewContent() {
   await connection();
-  const data = await loadOverviewData();
+  const [data, hdrs] = await Promise.all([loadOverviewData(), headers()]);
   if (!data) return null;
 
   const {
@@ -345,7 +346,7 @@ async function OverviewContent() {
                           Kelola Slot
                         </Link>
                         <Link
-                          href={buildClientShortlistUrl(project.shortlistToken)}
+                          href={buildClientShortlistUrl(project.shortlistToken, hdrs)}
                           target="_blank"
                           className="font-semibold text-emerald-700 hover:underline"
                         >

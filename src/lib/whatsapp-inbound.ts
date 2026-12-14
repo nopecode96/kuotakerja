@@ -4,7 +4,7 @@ import {
   deductScreeningCredit,
   InsufficientCreditsError,
 } from "@/lib/credits";
-import { buildJobsMagicLink } from "@/lib/domains";
+import { buildJobsMagicLink, type HeaderReader } from "@/lib/domains";
 import { prisma } from "@/lib/prisma";
 import { matchIndonesianRegionFromText } from "@/lib/regions";
 import {
@@ -29,6 +29,7 @@ export type ProcessInboundMessageInput = {
   waMessageId?: string | null;
   messageBody: string;
   rawPayload?: Prisma.InputJsonValue;
+  requestHeaders?: HeaderReader;
 };
 
 export type ProcessInboundMessageResult =
@@ -278,7 +279,10 @@ export async function processInboundWhatsAppMessage(
     metadata: input.rawPayload,
   });
 
-  const magicLinkUrl = buildJobsMagicLink(candidate!.magicLinkToken);
+  const magicLinkUrl = buildJobsMagicLink(
+    candidate!.magicLinkToken,
+    input.requestHeaders
+  );
 
   const replyText = buildMagicLinkMessage({
     agencyName: tenant.name,

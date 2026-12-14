@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -117,7 +118,7 @@ function buildStructuredData() {
 
 async function LandingPageContent() {
   await connection();
-  const urls = getPortalUrls();
+  const urls = getPortalUrls(await headers());
   const mockEnabled = env.MOCK_WHATSAPP;
   const tenantLoginHref = `${urls.tenant}/login`;
   const demoHref = mockEnabled

@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { getPortalUrls } from "@/lib/domains";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { processInboundWhatsAppMessage } from "@/lib/whatsapp-inbound";
@@ -17,7 +18,7 @@ const SimulateInboundSchema = z.object({
  * Returns real DB Tenants, Projects, and WhatsAppMessage logs for the local simulator.
  * Strictly disabled when MOCK_WHATSAPP=false.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   if (!env.MOCK_WHATSAPP) {
     return NextResponse.json(
       { error: "WhatsApp simulator is disabled when MOCK_WHATSAPP=false." },
@@ -85,7 +86,7 @@ export async function GET() {
     projects,
     messages,
     candidates,
-    appUrl: env.NEXT_PUBLIC_APP_URL,
+    appUrl: getPortalUrls(request.headers).apex,
   });
 }
 
@@ -157,6 +158,7 @@ export async function POST(request: NextRequest) {
       tenantId: tenant.id,
       projectCode: project.code,
     },
+    requestHeaders: request.headers,
   });
 
   return NextResponse.json({

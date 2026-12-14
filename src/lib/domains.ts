@@ -2,6 +2,10 @@ import { env } from "@/lib/env";
 
 export type SubdomainRole = "apex" | "tenant" | "jobs" | "client" | "admin";
 
+export type HeaderReader = {
+  get(name: string): string | null;
+};
+
 export function stripPort(rawHost: string): string {
   return rawHost.split(":")[0].trim().toLowerCase();
 }
@@ -19,7 +23,7 @@ function parseCfVisitorScheme(cfVisitorHeader: string | null): "http" | "https" 
   return null;
 }
 
-function getConfiguredRoleScheme(role: SubdomainRole): "http" | "https" | null {
+function getConfiguredRoleUrl(role: SubdomainRole): string | undefined {
   const urlByRole: Record<SubdomainRole, string | undefined> = {
     apex: process.env.NEXT_PUBLIC_APP_URL,
     tenant: process.env.NEXT_PUBLIC_TENANT_URL,
@@ -27,43 +31,106 @@ function getConfiguredRoleScheme(role: SubdomainRole): "http" | "https" | null {
     client: process.env.NEXT_PUBLIC_CLIENT_URL,
     admin: process.env.NEXT_PUBLIC_ADMIN_URL,
   };
-  const configured = urlByRole[role];
+  return urlByRole[role];
+}
+
+function getConfiguredRoleScheme(role: SubdomainRole): "http" | "https" | null {
+  const configured = getConfiguredRoleUrl(role);
   if (!configured) return null;
   if (configured.startsWith("https://")) return "https";
   if (configured.startsWith("http://")) return "http";
   return null;
 }
 
+function configuredUrlHasExplicitPort(role: SubdomainRole): boolean {
+  const configured = getConfiguredRoleUrl(role);
+  if (!configured) return false;
+  try {
+    return Boolean(new URL(configured).port);
+  } catch {
+    return false;
+  }
+}
+
+function trimTrailingSlash(url: string): string {
+  return url.replace(/\/$/, "");
+}
+
+function formatPortalEnvUrl(rawUrl: string, forceStripPort: boolean): string {
+  const trimmed = trimTrailingSlash(rawUrl);
+  try {
+    const parsed = new URL(trimmed);
+    const isLocalHost =
+      parsed.hostname === "localhost" ||
+      parsed.hostname === "127.0.0.1" ||
+      parsed.hostname === "0.0.0.0" ||
+      parsed.hostname.endsWith(".localhost");
+
+    // Never expose internal listen port :3010 (or default :80/:443) on public HTTPS
+    // or non-local production URLs.
+    if (
+      forceStripPort ||
+      parsed.protocol === "https:" ||
+      parsed.port === "80" ||
+      parsed.port === "443" ||
+      (process.env.NODE_ENV === "production" && !isLocalHost && parsed.port === "3010")
+    ) {
+      parsed.port = "";
+    }
+    return trimTrailingSlash(parsed.toString());
+  } catch {
+    return trimmed;
+  }
+}
+
 /**
  * Extracts normalized hostname, hostWithPort, and browser-facing protocol.
  * Supports Cloudflare Flexible SSL (`CF-Visitor: {"scheme":"https"}` + `X-Forwarded-Proto`),
- * reverse proxies (`sf_nginx`), and local `:3010` development without HTTP->HTTPS loops.
+ * reverse proxies (`sf_nginx`), and direct local `:3010` development without HTTP->HTTPS loops
+ * or leaking internal `:3010` ports into public URLs.
  */
-export function extractRequestHost(headers: {
-  get(name: string): string | null;
-}): {
+export function extractRequestHost(headers: HeaderReader): {
   hostname: string;
   hostWithPort: string;
   proto: "http" | "https";
+  isBehindProxy: boolean;
 } {
   const forwardedHost = headers.get("x-forwarded-host")?.split(",")[0]?.trim();
   const directHost = headers.get("host")?.split(",")[0]?.trim();
-  const hostWithPort = forwardedHost || directHost || "localhost:3010";
-  const hostname = stripPort(hostWithPort);
+  const rawHostWithPort = forwardedHost || directHost || "";
+  const hostname = rawHostWithPort ? stripPort(rawHostWithPort) : "localhost";
 
-  const cfScheme = parseCfVisitorScheme(headers.get("cf-visitor"));
+  const cfVisitor = headers.get("cf-visitor");
+  const cfRay = headers.get("cf-ray");
+  const cfIp = headers.get("cf-connecting-ip");
   const forwardedProto = headers
     .get("x-forwarded-proto")
     ?.split(",")[0]
     ?.trim()
     .toLowerCase();
+  const forwardedFor = headers.get("x-forwarded-for");
+  const realIp = headers.get("x-real-ip");
+  const forwardedPort = headers.get("x-forwarded-port")?.split(",")[0]?.trim();
 
+  const isBehindProxy = Boolean(
+    cfVisitor ||
+      cfRay ||
+      cfIp ||
+      forwardedProto ||
+      forwardedFor ||
+      realIp ||
+      forwardedPort ||
+      forwardedHost
+  );
+
+  const cfScheme = parseCfVisitorScheme(cfVisitor);
   const role = classifySubdomain(hostname);
   const configuredScheme = getConfiguredRoleScheme(role);
-  const isLocalHostOrPort =
+  const isLocalHostname =
     hostname === "localhost" ||
     hostname === "127.0.0.1" ||
-    hostWithPort.includes(":3010");
+    hostname === "0.0.0.0" ||
+    hostname.endsWith(".localhost");
 
   let proto: "http" | "https" = "http";
   if (cfScheme === "https" || forwardedProto === "https") {
@@ -71,7 +138,8 @@ export function extractRequestHost(headers: {
   } else if (cfScheme === "http") {
     proto = "http";
   } else if (
-    !isLocalHostOrPort &&
+    !isLocalHostname &&
+    (isBehindProxy || !rawHostWithPort.includes(":3010")) &&
     configuredScheme === "https"
   ) {
     // Handles reverse proxies (e.g. nginx) that overwrite X-Forwarded-Proto to $scheme ("http")
@@ -79,20 +147,32 @@ export function extractRequestHost(headers: {
     proto = "https";
   } else if (forwardedProto === "http") {
     proto = "http";
-  } else if (configuredScheme === "https") {
+  } else if (!rawHostWithPort.includes(":3010") && configuredScheme === "https") {
     proto = "https";
   }
 
-  return { hostname, hostWithPort, proto };
+  // Only keep an explicit port (such as :3010) on direct unproxied local HTTP dev requests.
+  const shouldKeepRawPort =
+    !isBehindProxy &&
+    proto === "http" &&
+    Boolean(rawHostWithPort) &&
+    rawHostWithPort.includes(":") &&
+    !rawHostWithPort.endsWith(":80") &&
+    !rawHostWithPort.endsWith(":443") &&
+    (isLocalHostname || configuredUrlHasExplicitPort(role));
+
+  const hostWithPort = shouldKeepRawPort ? rawHostWithPort : hostname;
+
+  return { hostname, hostWithPort, proto, isBehindProxy };
 }
 
 /**
  * Builds an external URL matching the browser-facing protocol and host (avoiding internal
- * origin schemes like http://0.0.0.0:3010 in redirect Location headers behind Cloudflare).
+ * origin schemes/ports like http://0.0.0.0:3010 in redirect Location headers behind Cloudflare).
  */
 export function buildExternalUrl(
   pathAndSearch: string,
-  headers: { get(name: string): string | null }
+  headers: HeaderReader
 ): URL {
   const { proto, hostWithPort } = extractRequestHost(headers);
   return new URL(pathAndSearch, `${proto}://${hostWithPort}`);
@@ -149,25 +229,81 @@ export function getSessionCookieDomain(
   return undefined;
 }
 
-function trimTrailingSlash(url: string): string {
-  return url.replace(/\/$/, "");
-}
+export function getPortalUrls(headers?: HeaderReader) {
+  const rootDomain = stripPort(env.NEXT_PUBLIC_ROOT_DOMAIN);
 
-export function getPortalUrls() {
+  if (headers) {
+    const { hostname, hostWithPort, proto, isBehindProxy } =
+      extractRequestHost(headers);
+
+    const isRawLocalhost =
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "0.0.0.0";
+    const isDotLocalhost =
+      hostname === "tenant.localhost" ||
+      hostname === "jobs.localhost" ||
+      hostname === "client.localhost" ||
+      hostname === "admin.localhost";
+
+    // Preserve explicit port only on direct unproxied local HTTP requests (e.g. :3010)
+    const hasLocalPort =
+      !isBehindProxy && proto === "http" && hostWithPort.includes(":");
+    const portSuffix = hasLocalPort ? `:${hostWithPort.split(":")[1]}` : "";
+
+    if (isDotLocalhost) {
+      return {
+        rootDomain: "localhost",
+        apex: `${proto}://localhost${portSuffix}`,
+        tenant: `${proto}://tenant.localhost${portSuffix}`,
+        jobs: `${proto}://jobs.localhost${portSuffix}`,
+        client: `${proto}://client.localhost${portSuffix}`,
+        admin: `${proto}://admin.localhost${portSuffix}`,
+      };
+    }
+
+    if (!isRawLocalhost) {
+      return {
+        rootDomain,
+        apex: `${proto}://${rootDomain}${portSuffix}`,
+        tenant: `${proto}://tenant.${rootDomain}${portSuffix}`,
+        jobs: `${proto}://jobs.${rootDomain}${portSuffix}`,
+        client: `${proto}://client.${rootDomain}${portSuffix}`,
+        admin: `${proto}://admin.${rootDomain}${portSuffix}`,
+      };
+    }
+
+    const forceStripPort = isBehindProxy || proto === "https";
+    return {
+      rootDomain,
+      apex: formatPortalEnvUrl(env.NEXT_PUBLIC_APP_URL, forceStripPort),
+      tenant: formatPortalEnvUrl(env.NEXT_PUBLIC_TENANT_URL, forceStripPort),
+      jobs: formatPortalEnvUrl(env.NEXT_PUBLIC_JOBS_URL, forceStripPort),
+      client: formatPortalEnvUrl(env.NEXT_PUBLIC_CLIENT_URL, forceStripPort),
+      admin: formatPortalEnvUrl(env.NEXT_PUBLIC_ADMIN_URL, forceStripPort),
+    };
+  }
+
   return {
-    rootDomain: stripPort(env.NEXT_PUBLIC_ROOT_DOMAIN),
-    apex: trimTrailingSlash(env.NEXT_PUBLIC_APP_URL),
-    tenant: trimTrailingSlash(env.NEXT_PUBLIC_TENANT_URL),
-    jobs: trimTrailingSlash(env.NEXT_PUBLIC_JOBS_URL),
-    client: trimTrailingSlash(env.NEXT_PUBLIC_CLIENT_URL),
-    admin: trimTrailingSlash(env.NEXT_PUBLIC_ADMIN_URL),
+    rootDomain,
+    apex: formatPortalEnvUrl(env.NEXT_PUBLIC_APP_URL, false),
+    tenant: formatPortalEnvUrl(env.NEXT_PUBLIC_TENANT_URL, false),
+    jobs: formatPortalEnvUrl(env.NEXT_PUBLIC_JOBS_URL, false),
+    client: formatPortalEnvUrl(env.NEXT_PUBLIC_CLIENT_URL, false),
+    admin: formatPortalEnvUrl(env.NEXT_PUBLIC_ADMIN_URL, false),
   };
 }
 
-export function buildJobsMagicLink(magicLinkToken: string): string {
-  return `${getPortalUrls().jobs}/apply/${magicLinkToken}`;
+export function buildJobsMagicLink(
+  magicLinkToken: string,
+  headers?: HeaderReader
+): string {
+  return `${getPortalUrls(headers).jobs}/apply/${magicLinkToken}`;
 }
 
-export function buildClientShortlistUrl(shortlistToken: string): string {
-  return `${getPortalUrls().client}/shortlist/${shortlistToken}`;
+export function buildClientShortlistUrl(
+  shortlistToken: string,
+  headers?: HeaderReader
+): string {
+  return `${getPortalUrls(headers).client}/shortlist/${shortlistToken}`;
 }
