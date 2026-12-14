@@ -1,13 +1,12 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { Loader2 } from "lucide-react";
-import { resolveActiveTenant } from "@/lib/tenant";
+import { requireDashboardTenant } from "@/lib/tenant";
 import { TopUpClient } from "./_components/TopUpClient";
 
 async function TopUpContent() {
   await connection();
-  const tenant = await resolveActiveTenant();
-  if (!tenant) return null;
+  const tenant = await requireDashboardTenant();
 
   return (
     <div className="space-y-6">

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Loader2 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { requireDashboardTenant } from "@/lib/tenant";
 import {
   SlotsManagerClient,
   type SlotRowItem,
@@ -28,9 +29,9 @@ function getTomorrowWibDefaults() {
   };
 }
 
-async function loadProjectSlots(id: string) {
-  const project = await prisma.project.findUnique({
-    where: { id },
+async function loadProjectSlots(id: string, tenantId: string) {
+  const project = await prisma.project.findFirst({
+    where: { id, tenantId },
     include: {
       interviewSlots: {
         orderBy: { startTime: "asc" },
@@ -51,8 +52,9 @@ async function ProjectSlotsContent({
   params: Promise<{ id: string }>;
 }) {
   await connection();
+  const tenant = await requireDashboardTenant();
   const { id } = await params;
-  const { project, defaults } = await loadProjectSlots(id);
+  const { project, defaults } = await loadProjectSlots(id, tenant.id);
 
   if (!project) {
     notFound();

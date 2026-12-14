@@ -15,6 +15,7 @@ import { BrandLogo } from "@/components/BrandLogo";
 import {
   CANDIDATE_STATUS_META,
   formatWibDate,
+  formatWibDateTimeShort,
   formatWibTime,
 } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
@@ -29,15 +30,21 @@ async function loadShortlistData(token: string) {
       },
       candidates: {
         where: {
-          status: {
-            in: [
-              CandidateStatus.VERIFIED,
-              CandidateStatus.INTERVIEW_SCHEDULED,
-              CandidateStatus.HIRED,
-            ],
-          },
+          OR: [
+            { shortlistedAt: { not: null } },
+            {
+              status: {
+                in: [
+                  CandidateStatus.VERIFIED,
+                  CandidateStatus.INTERVIEW_SCHEDULED,
+                  CandidateStatus.SHORTLISTED,
+                  CandidateStatus.HIRED,
+                ],
+              },
+            },
+          ],
         },
-        orderBy: [{ status: "desc" }, { updatedAt: "desc" }],
+        orderBy: [{ shortlistedAt: "desc" }, { updatedAt: "desc" }],
         include: {
           documents: {
             where: { verificationStatus: "VERIFIED" },
@@ -193,11 +200,18 @@ async function ShortlistContent({
                       </div>
                     </div>
 
-                    <span
-                      className={`rounded-full border px-3 py-1 text-xs font-semibold ${meta.badgeClass}`}
-                    >
-                      {meta.label}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {candidate.shortlistedAt && (
+                        <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800">
+                          Dikurasi Agensi
+                        </span>
+                      )}
+                      <span
+                        className={`rounded-full border px-3 py-1 text-xs font-semibold ${meta.badgeClass}`}
+                      >
+                        {meta.label}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Verified Docs */}
@@ -238,6 +252,25 @@ async function ShortlistContent({
                           ? ` · ${candidate.interviewSlot.locationOrLink}`
                           : ""}
                       </span>
+                    </div>
+                  )}
+
+                  {/* Closing Decision Banner */}
+                  {candidate.closedAt && candidate.closingDecision && (
+                    <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-950 space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold">
+                          Keputusan Akhir (Closing): {candidate.closingDecision}
+                        </span>
+                        <span className="text-emerald-800">
+                          {formatWibDateTimeShort(candidate.closedAt)} WIB
+                        </span>
+                      </div>
+                      {candidate.closingNotes && (
+                        <p className="text-emerald-900">
+                          {candidate.closingNotes}
+                        </p>
+                      )}
                     </div>
                   )}
                 </article>

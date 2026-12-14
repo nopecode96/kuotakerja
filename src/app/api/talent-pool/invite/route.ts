@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { getAuthenticatedTenant } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { buildWaMeLink, sendWhatsAppText } from "@/lib/whatsapp";
 
@@ -12,6 +13,11 @@ const InviteTalentPoolSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const tenant = await getAuthenticatedTenant();
+  if (!tenant) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();
@@ -27,8 +33,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const targetProject = await prisma.project.findUnique({
-    where: { id: parsed.data.targetProjectId },
+  const targetProject = await prisma.project.findFirst({
+    where: {
+      id: parsed.data.targetProjectId,
+      tenantId: tenant.id,
+    },
     include: {
       tenant: {
         select: {

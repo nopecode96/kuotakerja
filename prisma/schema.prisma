@@ -32,6 +32,7 @@ enum CandidateStatus {
   DOCUMENTS_FAILED
   VERIFIED
   INTERVIEW_SCHEDULED
+  SHORTLISTED
   WAITLIST
   WARM_POOL
   HIRED
@@ -76,6 +77,7 @@ model Tenant {
   name                String
   slug                String   @unique
   email               String?  @unique
+  passwordHash        String?  // Scrypt salted hash for tenant workspace login
   waPhoneNumberId     String   @unique // Meta Cloud API phone_number_id for multi-tenant webhook routing
   waDisplayNumber     String   // Digits without '+' e.g. "6281234567890" for wa.me links
   waAccessToken       String?  // Per-tenant Meta Cloud API token (optional when MOCK_WHATSAPP=true)
@@ -88,6 +90,7 @@ model Tenant {
   projects         Project[]
   candidates       Candidate[]
   whatsappMessages WhatsAppMessage[]
+  auditLogs        CandidateAuditLog[]
 }
 
 model CreditLedger {
@@ -155,6 +158,11 @@ model Candidate {
   rejectionReason      String?
   inTalentPool         Boolean         @default(false)
   talentPoolNotes      String?
+  shortlistedAt        DateTime?
+  closingDecision      String?
+  closingNotes         String?
+  closedAt             DateTime?
+  closedBy             String?
   waConfirmationSentAt DateTime?
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
@@ -163,6 +171,7 @@ model Candidate {
   interviewSlot    InterviewSlot?
   creditLedger     CreditLedger[]
   whatsappMessages WhatsAppMessage[]
+  auditLogs        CandidateAuditLog[]
 
   @@unique([projectId, waPhone]) // 1 unique applicant per project = 1 credit
   @@index([tenantId, status])
@@ -231,4 +240,22 @@ model WhatsAppMessage {
 
   @@index([tenantId, createdAt])
   @@index([candidateId, createdAt])
+}
+
+model CandidateAuditLog {
+  id          String           @id @default(cuid())
+  tenantId    String
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  candidateId String
+  candidate   Candidate        @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  actor       String
+  action      String           // e.g. SHORTLISTED, CLOSING_DECISION, STATUS_CHANGED
+  fromStatus  CandidateStatus?
+  toStatus    CandidateStatus?
+  notes       String?
+  metadata    Json?
+  createdAt   DateTime         @default(now())
+
+  @@index([candidateId, createdAt])
+  @@index([tenantId, createdAt])
 }

@@ -5,7 +5,7 @@ import type { CreditEntryType } from "@prisma/client";
 import { ArrowUpRight, Coins, Loader2, Plus } from "lucide-react";
 import { formatWibDateTimeShort } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
-import { resolveActiveTenant } from "@/lib/tenant";
+import { requireDashboardTenant } from "@/lib/tenant";
 
 const ENTRY_TYPE_META: Record<
   CreditEntryType,
@@ -30,8 +30,7 @@ const ENTRY_TYPE_META: Record<
 };
 
 async function loadBillingData() {
-  const tenant = await resolveActiveTenant();
-  if (!tenant) return null;
+  const tenant = await requireDashboardTenant();
 
   const ledger = await prisma.creditLedger.findMany({
     where: { tenantId: tenant.id },

@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { Loader2 } from "lucide-react";
+import { buildClientShortlistUrl } from "@/lib/domains";
 import { prisma } from "@/lib/prisma";
-import { resolveActiveTenant } from "@/lib/tenant";
+import { requireDashboardTenant } from "@/lib/tenant";
 import { buildWaMeLink } from "@/lib/whatsapp";
 import {
   ProjectsListClient,
@@ -10,8 +11,7 @@ import {
 } from "./_components/ProjectsListClient";
 
 async function loadProjects() {
-  const tenant = await resolveActiveTenant();
-  if (!tenant) return null;
+  const tenant = await requireDashboardTenant();
 
   const projects = await prisma.project.findMany({
     where: { tenantId: tenant.id },
@@ -32,6 +32,7 @@ async function loadProjects() {
     status: p.status,
     requiredDocuments: p.requiredDocuments,
     shortlistToken: p.shortlistToken,
+    shortlistUrl: buildClientShortlistUrl(p.shortlistToken),
     waMeLink: buildWaMeLink(tenant.waDisplayNumber, p.code),
     totalCandidates: p.candidates.length,
     verifiedOrScheduledCount: p.candidates.filter((c) =>

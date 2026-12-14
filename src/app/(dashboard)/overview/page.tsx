@@ -12,17 +12,17 @@ import {
   Plus,
   Users,
 } from "lucide-react";
+import { buildClientShortlistUrl } from "@/lib/domains";
 import {
   CANDIDATE_STATUS_META,
   formatWibDateTimeShort,
   PROJECT_STATUS_META,
 } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
-import { resolveActiveTenant } from "@/lib/tenant";
+import { requireDashboardTenant } from "@/lib/tenant";
 
 async function loadOverviewData() {
-  const tenant = await resolveActiveTenant();
-  if (!tenant) return null;
+  const tenant = await requireDashboardTenant();
 
   const [
     totalCandidates,
@@ -39,6 +39,7 @@ async function loadOverviewData() {
           in: [
             CandidateStatus.VERIFIED,
             CandidateStatus.INTERVIEW_SCHEDULED,
+            CandidateStatus.SHORTLISTED,
             CandidateStatus.WARM_POOL,
             CandidateStatus.HIRED,
           ],
@@ -257,7 +258,7 @@ async function OverviewContent() {
                           Kelola Slot
                         </Link>
                         <Link
-                          href={`/shortlist/${project.shortlistToken}`}
+                          href={buildClientShortlistUrl(project.shortlistToken)}
                           target="_blank"
                           className="font-semibold text-emerald-700 hover:underline"
                         >

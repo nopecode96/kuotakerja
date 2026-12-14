@@ -67,6 +67,10 @@ export const CANDIDATE_STATUS_META: Record<
     label: "Jadwal Terkunci",
     badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
   },
+  SHORTLISTED: {
+    label: "Shortlist Klien",
+    badgeClass: "bg-indigo-50 text-indigo-800 border-indigo-200",
+  },
   WAITLIST: {
     label: "Daftar Tunggu",
     badgeClass: "bg-amber-50 text-amber-800 border-amber-200",

@@ -1,9 +1,9 @@
 import { DocumentType, Prisma, ProjectStatus } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { getAuthenticatedTenant } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { KnockoutQuestionsArraySchema } from "@/lib/screening";
-import { resolveActiveTenant } from "@/lib/tenant";
 import { buildWaMeLink } from "@/lib/whatsapp";
 
 function parseWibDateTime(input: string): Date {
@@ -41,17 +41,12 @@ const CreateProjectSchema = z.object({
 });
 
 export async function GET(request: NextRequest) {
-  const tenantId = request.nextUrl.searchParams.get("tenantId");
-  const tenantSlug = request.nextUrl.searchParams.get("tenantSlug");
-  const statusFilter = request.nextUrl.searchParams.get("status");
-
-  const tenant = await resolveActiveTenant({ tenantId, tenantSlug });
+  const tenant = await getAuthenticatedTenant();
   if (!tenant) {
-    return NextResponse.json(
-      { error: "Belum ada tenant di database." },
-      { status: 404 }
-    );
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  const statusFilter = request.nextUrl.searchParams.get("status");
 
   const parsedStatus = statusFilter
     ? z.nativeEnum(ProjectStatus).safeParse(statusFilter)
@@ -122,6 +117,11 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const tenant = await getAuthenticatedTenant();
+  if (!tenant) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();
@@ -134,17 +134,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "Validasi proyek gagal.", issues: parsed.error.issues },
       { status: 400 }
-    );
-  }
-
-  const tenant = await resolveActiveTenant({
-    tenantId: parsed.data.tenantId,
-    tenantSlug: parsed.data.tenantSlug,
-  });
-  if (!tenant) {
-    return NextResponse.json(
-      { error: "Tenant tidak ditemukan." },
-      { status: 404 }
     );
   }
 

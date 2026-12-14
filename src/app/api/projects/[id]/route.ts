@@ -1,6 +1,7 @@
 import { DocumentType, Prisma, ProjectStatus } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { getAuthenticatedTenant } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { KnockoutQuestionsArraySchema } from "@/lib/screening";
 
@@ -18,9 +19,14 @@ export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const tenant = await getAuthenticatedTenant();
+  if (!tenant) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   const { id } = await context.params;
-  const project = await prisma.project.findUnique({
-    where: { id },
+  const project = await prisma.project.findFirst({
+    where: { id, tenantId: tenant.id },
     include: {
       tenant: {
         select: { id: true, name: true, waDisplayNumber: true },
@@ -53,6 +59,11 @@ export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const tenant = await getAuthenticatedTenant();
+  if (!tenant) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   const { id } = await context.params;
 
   let rawBody: unknown;
@@ -70,8 +81,8 @@ export async function PATCH(
     );
   }
 
-  const existing = await prisma.project.findUnique({
-    where: { id },
+  const existing = await prisma.project.findFirst({
+    where: { id, tenantId: tenant.id },
     select: { id: true },
   });
   if (!existing) {

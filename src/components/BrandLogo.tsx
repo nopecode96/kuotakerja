@@ -2,6 +2,7 @@ type BrandLogoProps = {
   size?: "sm" | "md" | "lg";
   subtitle?: string;
   showText?: boolean;
+  suffix?: string;
 };
 
 export function BrandMark({ className = "h-9 w-9" }: { className?: string }) {
@@ -75,6 +76,7 @@ export function BrandLogo({
   size = "md",
   subtitle,
   showText = true,
+  suffix = ".id",
 }: BrandLogoProps) {
   const markSize =
     size === "sm" ? "h-7 w-7" : size === "lg" ? "h-11 w-11" : "h-9 w-9";
@@ -88,7 +90,9 @@ export function BrandLogo({
         <div className="leading-tight">
           <p className={`${textSize} font-extrabold tracking-tight text-slate-900`}>
             kuota<span className="text-emerald-700">kerja</span>
-            <span className="text-teal-600 font-bold">.id</span>
+            {suffix && (
+              <span className="text-teal-600 font-bold">{suffix}</span>
+            )}
           </p>
           {subtitle && (
             <p className="text-[11px] font-medium text-teal-700">{subtitle}</p>

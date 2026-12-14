@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { getAuthenticatedTenant } from "@/lib/auth";
 import { TenantNotFoundError, topUpCredits } from "@/lib/credits";
 
 const TopUpSchema = z.object({
-  tenantId: z.string().min(1, "tenantId wajib diisi"),
+  tenantId: z.string().min(1).optional(),
   planCode: z.enum(["PAYG_500", "PRO_1500"]),
   idempotencyKey: z.string().min(1).optional(),
 });
@@ -23,6 +24,11 @@ const PLANS = {
 } as const;
 
 export async function POST(request: NextRequest) {
+  const tenant = await getAuthenticatedTenant();
+  if (!tenant) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();
@@ -38,17 +44,21 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (parsed.data.tenantId && parsed.data.tenantId !== tenant.id) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   const plan = PLANS[parsed.data.planCode];
   const expiresAt = new Date();
   expiresAt.setMonth(expiresAt.getMonth() + plan.expiresInMonths);
 
   const idempotencyKey =
     parsed.data.idempotencyKey ??
-    `topup:${parsed.data.tenantId}:${parsed.data.planCode}:${crypto.randomUUID()}`;
+    `topup:${tenant.id}:${parsed.data.planCode}:${crypto.randomUUID()}`;
 
   try {
     const result = await topUpCredits({
-      tenantId: parsed.data.tenantId,
+      tenantId: tenant.id,
       amount: plan.amount,
       expiresAt,
       description: plan.description,

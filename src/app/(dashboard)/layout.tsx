@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { Loader2, ShieldAlert } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { env } from "@/lib/env";
-import { resolveActiveTenant } from "@/lib/tenant";
+import { requireDashboardTenant } from "@/lib/tenant";
 import { DashboardShell } from "./_components/DashboardShell";
 
 async function DashboardLayoutContent({
@@ -19,31 +19,7 @@ async function DashboardLayoutContent({
     mockWhatsAppEnabled = false;
   }
 
-  const tenant = await resolveActiveTenant();
-
-  if (!tenant) {
-    return (
-      <div className="min-h-screen bg-[#faf8f5] flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-2xl border border-amber-200 bg-white p-6 space-y-3 shadow-xs">
-          <div className="flex items-center gap-2 text-amber-700 font-semibold">
-            <ShieldAlert className="h-5 w-5" />
-            <span>Belum Ada Data Agensi di Database</span>
-          </div>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            Database PostgreSQL terhubung, namun belum ada data{" "}
-            <code className="font-mono bg-slate-100 px-1.5 py-0.5 rounded">
-              Tenant
-            </code>
-            . Jalankan{" "}
-            <code className="font-mono bg-slate-100 px-1.5 py-0.5 rounded">
-              npx prisma db seed
-            </code>{" "}
-            untuk membuat data agensi awal.
-          </p>
-        </div>
-      </div>
-    );
-  }
+  const tenant = await requireDashboardTenant();
 
   return (
     <DashboardShell

@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Briefcase,
   Coins,
   LayoutDashboard,
+  LogOut,
   Menu,
   MessageSquareCode,
   Sparkles,
@@ -82,7 +83,20 @@ export function DashboardShell({
   children,
 }: DashboardShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   const navItems: NavItem[] = mockWhatsAppEnabled
     ? [
@@ -98,7 +112,7 @@ export function DashboardShell({
 
   function isActive(item: NavItem) {
     if (!item.matchPrefix) {
-      return pathname === item.href;
+      return pathname === item.href || pathname === "/overview";
     }
     return pathname === item.href || pathname.startsWith(`${item.href}/`);
   }
@@ -174,6 +188,16 @@ export function DashboardShell({
             Top-Up Kredit
           </Link>
         </div>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          disabled={loggingOut}
+          className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 disabled:opacity-60"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          {loggingOut ? "Keluar..." : "Keluar"}
+        </button>
       </div>
     </div>
   );

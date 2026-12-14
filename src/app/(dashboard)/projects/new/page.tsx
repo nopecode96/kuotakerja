@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { Loader2 } from "lucide-react";
-import { resolveActiveTenant } from "@/lib/tenant";
+import { requireDashboardTenant } from "@/lib/tenant";
 import { NewProjectForm } from "./_components/NewProjectForm";
 
 function getTomorrowWibDefaults() {
@@ -26,8 +26,7 @@ function getTomorrowWibDefaults() {
 
 async function NewProjectContent() {
   await connection();
-  const tenant = await resolveActiveTenant();
-  if (!tenant) return null;
+  const tenant = await requireDashboardTenant();
   const defaults = getTomorrowWibDefaults();
 
   return (

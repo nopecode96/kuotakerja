@@ -13,7 +13,11 @@ export function decodeEncryptionKey32(rawKey: string): Buffer | null {
     return Buffer.from(trimmed, "hex");
   }
   const base64Buf = Buffer.from(trimmed, "base64");
-  if (base64Buf.length === 32 && base64Buf.toString("base64").replace(/=+$/, "") === trimmed.replace(/=+$/, "")) {
+  if (
+    base64Buf.length === 32 &&
+    base64Buf.toString("base64").replace(/=+$/, "") ===
+      trimmed.replace(/=+$/, "")
+  ) {
     return base64Buf;
   }
   return null;
@@ -22,9 +26,25 @@ export function decodeEncryptionKey32(rawKey: string): Buffer | null {
 const EnvSchema = z
   .object({
     DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+    NEXT_PUBLIC_ROOT_DOMAIN: z
+      .string()
+      .min(1, "NEXT_PUBLIC_ROOT_DOMAIN is required")
+      .default("kuotakerja.com"),
     NEXT_PUBLIC_APP_URL: z
       .string()
       .url("NEXT_PUBLIC_APP_URL must be a valid URL"),
+    NEXT_PUBLIC_TENANT_URL: z
+      .string()
+      .url("NEXT_PUBLIC_TENANT_URL must be a valid URL"),
+    NEXT_PUBLIC_JOBS_URL: z
+      .string()
+      .url("NEXT_PUBLIC_JOBS_URL must be a valid URL"),
+    NEXT_PUBLIC_CLIENT_URL: z
+      .string()
+      .url("NEXT_PUBLIC_CLIENT_URL must be a valid URL"),
+    NEXT_PUBLIC_ADMIN_URL: z
+      .string()
+      .url("NEXT_PUBLIC_ADMIN_URL must be a valid URL"),
     STORAGE_DIR: z.string().min(1, "STORAGE_DIR is required"),
     MOCK_WHATSAPP: z
       .enum(["true", "false"], {
@@ -36,6 +56,10 @@ const EnvSchema = z
     WA_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
     WA_APP_SECRET: z.string().optional(),
     TOKEN_ENCRYPTION_KEY: z.string().min(1, "TOKEN_ENCRYPTION_KEY is required"),
+    AUTH_SESSION_SECRET: z
+      .string()
+      .min(32, "AUTH_SESSION_SECRET must be at least 32 characters"),
+    ADMIN_PASSWORD: z.string().optional(),
     CRON_SECRET: z.string().optional(),
   })
   .superRefine((data, ctx) => {
@@ -113,6 +137,7 @@ function requireSecret(
     | "WA_WEBHOOK_VERIFY_TOKEN"
     | "WA_APP_SECRET"
     | "CRON_SECRET"
+    | "ADMIN_PASSWORD"
 ): string {
   const value = getEnv()[key];
   if (!value || value.trim().length === 0) {
@@ -137,4 +162,12 @@ export function getWaAppSecret(): string {
 
 export function getCronSecret(): string {
   return requireSecret("CRON_SECRET");
+}
+
+export function getAdminPassword(): string {
+  return requireSecret("ADMIN_PASSWORD");
+}
+
+export function getAuthSessionSecret(): string {
+  return getEnv().AUTH_SESSION_SECRET;
 }

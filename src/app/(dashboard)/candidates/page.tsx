@@ -1,16 +1,16 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { Loader2 } from "lucide-react";
+import { buildClientShortlistUrl, buildJobsMagicLink } from "@/lib/domains";
 import { prisma } from "@/lib/prisma";
-import { resolveActiveTenant } from "@/lib/tenant";
+import { requireDashboardTenant } from "@/lib/tenant";
 import {
   CandidatesPipelineClient,
   type PipelineCandidateItem,
 } from "./_components/CandidatesPipelineClient";
 
 async function loadPipelineData() {
-  const tenant = await resolveActiveTenant();
-  if (!tenant) return null;
+  const tenant = await requireDashboardTenant();
 
   const [candidates, projects] = await Promise.all([
     prisma.candidate.findMany({
@@ -22,6 +22,7 @@ async function loadPipelineData() {
             id: true,
             code: true,
             title: true,
+            shortlistToken: true,
             requiredDocuments: true,
           },
         },
@@ -39,6 +40,19 @@ async function loadPipelineData() {
             startTime: true,
             endTime: true,
             locationOrLink: true,
+          },
+        },
+        auditLogs: {
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: {
+            id: true,
+            actor: true,
+            action: true,
+            fromStatus: true,
+            toStatus: true,
+            notes: true,
+            createdAt: true,
           },
         },
       },
@@ -59,8 +73,15 @@ async function loadPipelineData() {
     domicile: c.domicile,
     status: c.status,
     inTalentPool: c.inTalentPool,
+    shortlistedAt: c.shortlistedAt?.toISOString() ?? null,
+    closingDecision: c.closingDecision,
+    closingNotes: c.closingNotes,
+    closedAt: c.closedAt?.toISOString() ?? null,
+    closedBy: c.closedBy,
     rejectionReason: c.rejectionReason,
     magicLinkToken: c.magicLinkToken,
+    magicLinkUrl: buildJobsMagicLink(c.magicLinkToken),
+    shortlistUrl: buildClientShortlistUrl(c.project.shortlistToken),
     createdAt: c.createdAt.toISOString(),
     project: c.project,
     documents: c.documents.map((d) => ({
@@ -74,6 +95,10 @@ async function loadPipelineData() {
           locationOrLink: c.interviewSlot.locationOrLink,
         }
       : null,
+    auditLogs: c.auditLogs.map((l) => ({
+      ...l,
+      createdAt: l.createdAt.toISOString(),
+    })),
   }));
 
   return { items, projects };
@@ -82,19 +107,18 @@ async function loadPipelineData() {
 async function CandidatesContent() {
   await connection();
   const data = await loadPipelineData();
-  if (!data) return null;
 
   return (
     <div className="space-y-6">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
-          Screening & Verifikasi
+          Screening, Shortlist &amp; Closing
         </p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
           Pipeline Kandidat
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Pantau kelengkapan dokumen hasil verifikasi Gemini AI, jadwal interview, dan pindahkan kandidat potensial ke Warm Talent Pool.
+          Pantau kelengkapan dokumen hasil verifikasi Gemini AI, kurasi ke shortlist klien, dan catat keputusan closing akhir.
         </p>
       </div>
 

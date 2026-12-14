@@ -4,7 +4,7 @@ import {
   deductScreeningCredit,
   InsufficientCreditsError,
 } from "@/lib/credits";
-import { env } from "@/lib/env";
+import { buildJobsMagicLink } from "@/lib/domains";
 import { prisma } from "@/lib/prisma";
 import {
   buildMagicLinkMessage,
@@ -13,6 +13,13 @@ import {
   recordInboundWhatsAppMessage,
   sendWhatsAppText,
 } from "@/lib/whatsapp";
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2002"
+  );
+}
 
 export type ProcessInboundMessageInput = {
   phoneNumberId: string;
@@ -178,31 +185,42 @@ export async function processInboundWhatsAppMessage(
         crypto.randomBytes(24).toString("base64url");
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
-      candidate = await prisma.candidate.upsert({
-        where: {
-          projectId_waPhone: {
-            projectId: matchedProject.id,
-            waPhone,
+      if (!candidate) {
+        try {
+          candidate = await prisma.candidate.create({
+            data: {
+              tenantId: tenant.id,
+              projectId: matchedProject.id,
+              waPhone,
+              waProfileName: input.waProfileName ?? null,
+              magicLinkToken: token,
+              magicLinkExpiresAt: expiresAt,
+              status: CandidateStatus.PENDING_SCREENING,
+            },
+          });
+        } catch (createErr) {
+          if (!isUniqueConstraintError(createErr)) {
+            throw createErr;
+          }
+          // Concurrent request won creation; read the winning Candidate with its intact magicLinkToken
+          candidate = await prisma.candidate.findUniqueOrThrow({
+            where: {
+              projectId_waPhone: {
+                projectId: matchedProject.id,
+                waPhone,
+              },
+            },
+          });
+        }
+      } else if (!candidate.magicLinkToken) {
+        candidate = await prisma.candidate.update({
+          where: { id: candidate.id },
+          data: {
+            magicLinkToken: token,
+            magicLinkExpiresAt: expiresAt,
           },
-        },
-        update: {
-          ...(candidate?.magicLinkToken
-            ? {}
-            : { magicLinkToken: token, magicLinkExpiresAt: expiresAt }),
-          ...(input.waProfileName && !candidate?.waProfileName
-            ? { waProfileName: input.waProfileName }
-            : {}),
-        },
-        create: {
-          tenantId: tenant.id,
-          projectId: matchedProject.id,
-          waPhone,
-          waProfileName: input.waProfileName ?? null,
-          magicLinkToken: token,
-          magicLinkExpiresAt: expiresAt,
-          status: CandidateStatus.PENDING_SCREENING,
-        },
-      });
+        });
+      }
 
       if (!deduction.ledger.candidateId) {
         await prisma.creditLedger.update({
@@ -252,8 +270,7 @@ export async function processInboundWhatsAppMessage(
     metadata: input.rawPayload,
   });
 
-  const baseUrl = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
-  const magicLinkUrl = `${baseUrl}/apply/${candidate!.magicLinkToken}`;
+  const magicLinkUrl = buildJobsMagicLink(candidate!.magicLinkToken);
 
   const replyText = buildMagicLinkMessage({
     agencyName: tenant.name,

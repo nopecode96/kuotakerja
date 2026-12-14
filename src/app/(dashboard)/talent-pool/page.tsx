@@ -3,15 +3,14 @@ import { connection } from "next/server";
 import { CandidateStatus, ProjectStatus } from "@prisma/client";
 import { Loader2 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { resolveActiveTenant } from "@/lib/tenant";
+import { requireDashboardTenant } from "@/lib/tenant";
 import {
   TalentPoolClient,
   type PoolCandidateItem,
 } from "./_components/TalentPoolClient";
 
 async function loadTalentPoolData() {
-  const tenant = await resolveActiveTenant();
-  if (!tenant) return null;
+  const tenant = await requireDashboardTenant();
 
   const [candidates, activeProjects] = await Promise.all([
     prisma.candidate.findMany({

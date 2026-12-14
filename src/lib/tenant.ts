@@ -1,30 +1,14 @@
-import { prisma } from "@/lib/prisma";
+import { redirect } from "next/navigation";
+import { getAuthenticatedTenant } from "@/lib/auth";
 
 /**
- * Resolves the active agency tenant from PostgreSQL.
- * Accepts an optional slug or id; defaults to "mitra-karya" or the earliest created tenant.
- * Returns null if no tenant exists in the database (never returns hardcoded mock data).
+ * Resolves the authenticated Tenant for dashboard Server Components.
+ * Redirects unauthenticated visitors to /login.
  */
-export async function resolveActiveTenant(options?: {
-  tenantSlug?: string | null;
-  tenantId?: string | null;
-}) {
-  if (options?.tenantId) {
-    return prisma.tenant.findUnique({ where: { id: options.tenantId } });
+export async function requireDashboardTenant() {
+  const tenant = await getAuthenticatedTenant();
+  if (!tenant) {
+    redirect("/login");
   }
-
-  if (options?.tenantSlug) {
-    return prisma.tenant.findUnique({ where: { slug: options.tenantSlug } });
-  }
-
-  const preferred = await prisma.tenant.findUnique({
-    where: { slug: "mitra-karya" },
-  });
-  if (preferred) {
-    return preferred;
-  }
-
-  return prisma.tenant.findFirst({
-    orderBy: { createdAt: "asc" },
-  });
+  return tenant;
 }

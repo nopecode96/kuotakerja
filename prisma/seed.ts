@@ -4,6 +4,7 @@ import {
   CreditEntryType,
   ProjectStatus,
 } from "@prisma/client";
+import { hashPassword } from "../src/lib/password";
 
 const prisma = new PrismaClient();
 
@@ -11,17 +12,23 @@ async function main() {
   const threeMonthsFromNow = new Date();
   threeMonthsFromNow.setMonth(threeMonthsFromNow.getMonth() + 3);
 
+  const seedPassword = process.env.SEED_TENANT_PASSWORD || "MitraKarya2026!";
+  const passwordHash = hashPassword(seedPassword);
+
   // 1. Seed Demo Tenant (idempotent)
   const tenant = await prisma.tenant.upsert({
     where: { waPhoneNumberId: "mock-phone-001" },
     update: {
       name: "PT Mitra Karya Outsourcing",
+      email: "ops@mitrakarya.id",
+      passwordHash,
       waDisplayNumber: "6281234567890",
     },
     create: {
       name: "PT Mitra Karya Outsourcing",
       slug: "mitra-karya",
       email: "ops@mitrakarya.id",
+      passwordHash,
       waPhoneNumberId: "mock-phone-001",
       waDisplayNumber: "6281234567890",
       creditBalance: 100,

@@ -27,6 +27,7 @@ export type ProjectListItem = {
   status: ProjectStatus;
   requiredDocuments: DocumentType[];
   shortlistToken: string;
+  shortlistUrl: string;
   waMeLink: string;
   totalCandidates: number;
   verifiedOrScheduledCount: number;
@@ -255,7 +256,7 @@ export function ProjectsListClient({
                     </Link>
 
                     <Link
-                      href={`/shortlist/${project.shortlistToken}`}
+                      href={project.shortlistUrl}
                       target="_blank"
                       className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                     >

@@ -3,10 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 0.0.0.0 -p 3010",
     "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "start": "next start -H 0.0.0.0 -p 3010",
+    "lint": "eslint",
+    "test:e2e": "tsx scripts/verify-e2e.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
