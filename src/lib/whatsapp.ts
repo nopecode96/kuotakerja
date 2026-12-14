@@ -116,6 +116,7 @@ async function dispatchMetaPayload(params: {
         direction: MessageDirection.OUTBOUND,
         waPhone: normalizedPhone,
         waMessageId: mockMessageId,
+        deliveryStatus: "DELIVERED",
         body: params.bodyForLog,
         metadata: {
           ...(params.extraMetadata ?? {}),
@@ -144,6 +145,7 @@ async function dispatchMetaPayload(params: {
         direction: MessageDirection.OUTBOUND,
         waPhone: normalizedPhone,
         waMessageId: null,
+        deliveryStatus: "FAILED",
         body: params.bodyForLog,
         metadata: {
           ...(params.extraMetadata ?? {}),
@@ -193,6 +195,7 @@ async function dispatchMetaPayload(params: {
         direction: MessageDirection.OUTBOUND,
         waPhone: normalizedPhone,
         waMessageId,
+        deliveryStatus: response.ok ? "SENT" : "FAILED",
         body: params.bodyForLog,
         metadata: {
           ...(params.extraMetadata ?? {}),
@@ -221,6 +224,7 @@ async function dispatchMetaPayload(params: {
         direction: MessageDirection.OUTBOUND,
         waPhone: normalizedPhone,
         waMessageId: null,
+        deliveryStatus: "FAILED",
         body: params.bodyForLog,
         metadata: {
           ...(params.extraMetadata ?? {}),

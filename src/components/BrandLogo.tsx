@@ -76,7 +76,7 @@ export function BrandLogo({
   size = "md",
   subtitle,
   showText = true,
-  suffix = ".id",
+  suffix = ".com",
 }: BrandLogoProps) {
   const markSize =
     size === "sm" ? "h-7 w-7" : size === "lg" ? "h-11 w-11" : "h-9 w-9";

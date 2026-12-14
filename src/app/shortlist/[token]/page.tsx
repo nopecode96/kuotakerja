@@ -1,24 +1,25 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { CandidateStatus } from "@prisma/client";
+import { CandidateStatus, SlotStatus } from "@prisma/client";
 import {
   AlertCircle,
   Briefcase,
-  CalendarCheck2,
-  CheckCircle2,
   Clock,
   Loader2,
   MapPin,
   ShieldCheck,
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
-import {
-  CANDIDATE_STATUS_META,
-  formatWibDate,
-  formatWibDateTimeShort,
-  formatWibTime,
-} from "@/lib/format";
+import { maskNik, maskPhone } from "@/lib/pdp";
 import { prisma } from "@/lib/prisma";
+import {
+  computeCandidateLocationMatch,
+  formatStandardLocationLabel,
+} from "@/lib/regions";
+import {
+  ShortlistPortalClient,
+  type ShortlistPortalCandidate,
+} from "./_components/ShortlistPortalClient";
 
 async function loadShortlistData(token: string) {
   const now = new Date();
@@ -27,6 +28,24 @@ async function loadShortlistData(token: string) {
     include: {
       tenant: {
         select: { name: true },
+      },
+      province: { select: { name: true } },
+      regency: { select: { name: true } },
+      placementLocations: {
+        select: {
+          provinceId: true,
+          regencyId: true,
+          label: true,
+        },
+      },
+      interviewSlots: {
+        where: {
+          status: SlotStatus.AVAILABLE,
+          candidateId: null,
+          startTime: { gt: now },
+        },
+        orderBy: { startTime: "asc" },
+        take: 10,
       },
       candidates: {
         where: {
@@ -46,6 +65,15 @@ async function loadShortlistData(token: string) {
         },
         orderBy: [{ shortlistedAt: "desc" }, { updatedAt: "desc" }],
         include: {
+          domicileProvince: { select: { name: true } },
+          domicileRegency: { select: { name: true } },
+          preferredLocations: {
+            select: {
+              provinceId: true,
+              regencyId: true,
+              label: true,
+            },
+          },
           documents: {
             where: { verificationStatus: "VERIFIED" },
             orderBy: { type: "asc" },
@@ -60,6 +88,8 @@ async function loadShortlistData(token: string) {
               startTime: true,
               endTime: true,
               locationOrLink: true,
+              attendanceStatus: true,
+              checkedInAt: true,
             },
           },
         },
@@ -76,7 +106,11 @@ async function loadShortlistData(token: string) {
     return { status: "EXPIRED" as const };
   }
 
-  return { status: "OK" as const, project };
+  const totalApplicants = await prisma.candidate.count({
+    where: { projectId: project.id },
+  });
+
+  return { status: "OK" as const, project, totalApplicants };
 }
 
 async function ShortlistContent({
@@ -120,19 +154,88 @@ async function ShortlistContent({
     );
   }
 
-  const { project } = loaded;
+  const { project, totalApplicants } = loaded;
+
+  const clientCandidates: ShortlistPortalCandidate[] = project.candidates.map(
+    (c) => {
+      const domicileLabel =
+        formatStandardLocationLabel({
+          regencyName: c.domicileRegency?.name,
+          provinceName: c.domicileProvince?.name,
+        }) || c.domicile;
+
+      const locationMatch = computeCandidateLocationMatch(
+        {
+          domicileProvinceId: c.domicileProvinceId,
+          domicileRegencyId: c.domicileRegencyId,
+          preferredLocations: c.preferredLocations,
+        },
+        {
+          provinceId: project.provinceId,
+          regencyId: project.regencyId,
+          placementLocations: project.placementLocations,
+        }
+      );
+
+      return {
+        id: c.id,
+        fullName: c.fullName,
+        waProfileName: c.waProfileName,
+        maskedPhone: maskPhone(c.waPhone),
+        maskedNik: maskNik(c.nik),
+        domicileLabel,
+        locationMatch,
+        status: c.status,
+        shortlistedAt: c.shortlistedAt?.toISOString() ?? null,
+        clientDecision: c.clientDecision,
+        clientDecisionAt: c.clientDecisionAt?.toISOString() ?? null,
+        clientDecisionNotes: c.clientDecisionNotes,
+        closingDecision: c.closingDecision,
+        closingNotes: c.closingNotes,
+        closedAt: c.closedAt?.toISOString() ?? null,
+        aiMatchScore: c.aiMatchScore,
+        aiSummary: c.aiSummary,
+        aiStrengths: c.aiStrengths,
+        pdpConsentAt: c.pdpConsentAt?.toISOString() ?? null,
+        documents: c.documents.map((d) => ({
+          id: d.id,
+          type: d.type,
+          expiryDate: d.expiryDate?.toISOString() ?? null,
+        })),
+        interviewSlot: c.interviewSlot
+          ? {
+              startTime: c.interviewSlot.startTime.toISOString(),
+              endTime: c.interviewSlot.endTime.toISOString(),
+              locationOrLink: c.interviewSlot.locationOrLink,
+              attendanceStatus: c.interviewSlot.attendanceStatus,
+              checkedInAt: c.interviewSlot.checkedInAt?.toISOString() ?? null,
+            }
+          : null,
+      };
+    }
+  );
+
+  const funnelCounts = {
+    totalApplicants,
+    verifiedCount: project.candidates.length,
+    scheduledCount: project.candidates.filter(
+      (c) => c.status === CandidateStatus.INTERVIEW_SCHEDULED || Boolean(c.interviewSlot)
+    ).length,
+    hiredCount: project.candidates.filter(
+      (c) => c.status === CandidateStatus.HIRED
+    ).length,
+  };
 
   return (
     <main className="min-h-screen bg-[#faf8f5] text-slate-900 py-8 px-4">
       <div className="mx-auto max-w-4xl space-y-6">
-        {/* Header Card */}
-        <header className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs space-y-3">
+        <header className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <BrandLogo size="sm" />
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 border border-teal-200 px-3 py-1 text-xs font-semibold text-teal-800">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                Portal Shortlist Klien (Read-Only)
+                Portal Klien Korporat · Data Termasking UU PDP
               </span>
               <span className="rounded-md bg-[#faf8f5] border border-slate-200 px-2.5 py-0.5 font-mono text-xs font-bold text-slate-800">
                 {project.code}
@@ -154,130 +257,49 @@ async function ShortlistContent({
                   Klien: <strong>{project.clientName}</strong>
                 </span>
               )}
-              {project.location && (
+              {(project.location || project.regency || project.province) && (
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="h-4 w-4 text-slate-400" />
-                  {project.location}
+                  {formatStandardLocationLabel({
+                    regencyName: project.regency?.name,
+                    provinceName: project.province?.name,
+                  }) || project.location}
                 </span>
               )}
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 text-xs text-slate-600">
-            Menampilkan <strong>{project.candidates.length}</strong> kandidat terverifikasi AI Vision &amp; siap penempatan.
+          {/* Client Recruitment Funnel Summary */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-slate-100 text-xs">
+            {[
+              { label: "Total Pelamar", val: funnelCounts.totalApplicants },
+              { label: "Lolos Dokumen AI", val: funnelCounts.verifiedCount },
+              { label: "Terjadwal Interview", val: funnelCounts.scheduledCount },
+              { label: "Disetujui / Hired", val: funnelCounts.hiredCount },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className="rounded-xl border border-slate-200/80 bg-[#faf8f5] px-3 py-2"
+              >
+                <p className="text-slate-500">{item.label}</p>
+                <p className="mt-0.5 text-lg font-bold text-slate-900">
+                  {item.val}
+                </p>
+              </div>
+            ))}
           </div>
         </header>
 
-        {/* Shortlisted Candidates */}
-        {project.candidates.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-            Belum ada kandidat yang lolos verifikasi dokumen untuk proyek ini.
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {project.candidates.map((candidate) => {
-              const meta = CANDIDATE_STATUS_META[candidate.status];
-              return (
-                <article
-                  key={candidate.id}
-                  className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-3"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h2 className="text-base font-bold text-slate-900">
-                        {candidate.fullName ||
-                          candidate.waProfileName ||
-                          "Kandidat Terverifikasi"}
-                      </h2>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
-                        {candidate.domicile && (
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                            {candidate.domicile}
-                          </span>
-                        )}
-                        <span>WA: {candidate.waPhone}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      {candidate.shortlistedAt && (
-                        <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800">
-                          Dikurasi Agensi
-                        </span>
-                      )}
-                      <span
-                        className={`rounded-full border px-3 py-1 text-xs font-semibold ${meta.badgeClass}`}
-                      >
-                        {meta.label}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Verified Docs */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-medium text-slate-500">
-                      Dokumen Terverifikasi:
-                    </span>
-                    {candidate.documents.map((doc) => (
-                      <span
-                        key={doc.id}
-                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        {doc.type}
-                        {doc.expiryDate && (
-                          <span className="font-normal opacity-80">
-                            (s/d{" "}
-                            {new Date(doc.expiryDate).toLocaleDateString(
-                              "id-ID"
-                            )}
-                            )
-                          </span>
-                        )}
-                      </span>
-                    ))}
-                  </div>
-
-                  {/* Scheduled Interview Slot */}
-                  {candidate.interviewSlot && (
-                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-teal-200/80 bg-teal-50/50 px-3.5 py-2.5 text-xs text-teal-950">
-                      <CalendarCheck2 className="h-4 w-4 text-teal-700 shrink-0" />
-                      <span>
-                        <strong>Jadwal Wawancara:</strong>{" "}
-                        {formatWibDate(candidate.interviewSlot.startTime)},{" "}
-                        {formatWibTime(candidate.interviewSlot.startTime)} –{" "}
-                        {formatWibTime(candidate.interviewSlot.endTime)} WIB
-                        {candidate.interviewSlot.locationOrLink
-                          ? ` · ${candidate.interviewSlot.locationOrLink}`
-                          : ""}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Closing Decision Banner */}
-                  {candidate.closedAt && candidate.closingDecision && (
-                    <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-950 space-y-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-bold">
-                          Keputusan Akhir (Closing): {candidate.closingDecision}
-                        </span>
-                        <span className="text-emerald-800">
-                          {formatWibDateTimeShort(candidate.closedAt)} WIB
-                        </span>
-                      </div>
-                      {candidate.closingNotes && (
-                        <p className="text-emerald-900">
-                          {candidate.closingNotes}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-        )}
+        <ShortlistPortalClient
+          token={token}
+          initialCandidates={clientCandidates}
+          initialAvailableSlots={project.interviewSlots.map((s) => ({
+            id: s.id,
+            startTime: s.startTime.toISOString(),
+            endTime: s.endTime.toISOString(),
+            locationOrLink: s.locationOrLink,
+          }))}
+        />
       </div>
     </main>
   );

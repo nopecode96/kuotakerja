@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import type {
+  AttendanceStatus,
   CandidateStatus,
   DocumentType,
   DocumentVerificationStatus,
@@ -16,6 +17,9 @@ import {
   History,
   MapPin,
   Phone,
+  QrCode,
+  RefreshCw,
+  ShieldCheck,
   Sparkles,
   UserCheck,
   XCircle,
@@ -26,6 +30,15 @@ import {
   formatWibDateTimeShort,
   formatWibTime,
 } from "@/lib/format";
+import {
+  LocationAutocomplete,
+  type LocationOptionValue,
+} from "@/components/ui/location-autocomplete";
+import {
+  LOCATION_MATCH_BADGE,
+  matchesCandidateLocationFilter,
+} from "@/lib/location-badges";
+import type { LocationMatchResult } from "@/lib/regions";
 
 export type PipelineCandidateItem = {
   id: string;
@@ -34,6 +47,14 @@ export type PipelineCandidateItem = {
   waPhone: string;
   nik: string | null;
   domicile: string | null;
+  domicileProvinceId: string | null;
+  domicileRegencyId: string | null;
+  preferredLocations: Array<{
+    provinceId: string;
+    regencyId: string | null;
+    label: string;
+  }>;
+  locationMatch: LocationMatchResult;
   status: CandidateStatus;
   inTalentPool: boolean;
   shortlistedAt: string | null;
@@ -45,11 +66,15 @@ export type PipelineCandidateItem = {
   magicLinkToken: string;
   magicLinkUrl: string;
   shortlistUrl: string;
+  aiMatchScore: number | null;
+  aiSummary: string | null;
+  pdpConsentAt: string | null;
   createdAt: string;
   project: {
     id: string;
     code: string;
     title: string;
+    category: string | null;
     shortlistToken: string;
     requiredDocuments: DocumentType[];
   };
@@ -64,6 +89,9 @@ export type PipelineCandidateItem = {
     startTime: string;
     endTime: string;
     locationOrLink: string | null;
+    attendanceStatus: AttendanceStatus;
+    qrCheckinToken: string | null;
+    checkedInAt: string | null;
   } | null;
   auditLogs: Array<{
     id: string;
@@ -76,9 +104,19 @@ export type PipelineCandidateItem = {
   }>;
 };
 
+export type OpenReplacementClaimItem = {
+  id: string;
+  projectCode: string;
+  projectTitle: string;
+  originalCandidateName: string;
+  reason: string;
+  guaranteeExpiresAt: string;
+};
+
 type CandidatesPipelineClientProps = {
   initialCandidates: PipelineCandidateItem[];
   projects: Array<{ id: string; code: string; title: string }>;
+  initialOpenClaims?: OpenReplacementClaimItem[];
 };
 
 const ALL_STATUSES: Array<{ value: "ALL" | CandidateStatus; label: string }> = [
@@ -99,14 +137,20 @@ const ALL_STATUSES: Array<{ value: "ALL" | CandidateStatus; label: string }> = [
 export function CandidatesPipelineClient({
   initialCandidates,
   projects,
+  initialOpenClaims = [],
 }: CandidatesPipelineClientProps) {
   const [candidates, setCandidates] =
     useState<PipelineCandidateItem[]>(initialCandidates);
+  const [openClaims, setOpenClaims] =
+    useState<OpenReplacementClaimItem[]>(initialOpenClaims);
+  const [claimBanner, setClaimBanner] = useState<string | null>(null);
   const [projectFilter, setProjectFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | CandidateStatus>(
     "ALL"
   );
   const [search, setSearch] = useState("");
+  const [locationFilter, setLocationFilter] =
+    useState<LocationOptionValue | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [closingNotesMap, setClosingNotesMap] = useState<Record<string, string>>(
     {}
@@ -116,6 +160,7 @@ export function CandidatesPipelineClient({
     const matchesProject =
       projectFilter === "ALL" || c.project.id === projectFilter;
     const matchesStatus = statusFilter === "ALL" || c.status === statusFilter;
+    const matchesLoc = matchesCandidateLocationFilter(c, locationFilter);
     const q = search.trim().toLowerCase();
     const matchesSearch =
       !q ||
@@ -124,7 +169,7 @@ export function CandidatesPipelineClient({
       c.waPhone.toLowerCase().includes(q) ||
       (c.nik?.includes(q) ?? false) ||
       (c.domicile?.toLowerCase().includes(q) ?? false);
-    return matchesProject && matchesStatus && matchesSearch;
+    return matchesProject && matchesStatus && matchesLoc && matchesSearch;
   });
 
   async function patchCandidate(
@@ -175,47 +220,172 @@ export function CandidatesPipelineClient({
     }
   }
 
+  async function handleRunAiReview(candidateId: string) {
+    setUpdatingId(candidateId);
+    setClaimBanner(null);
+    try {
+      const res = await fetch(`/api/candidates/${candidateId}/ai-review`, {
+        method: "POST",
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        evaluation?: { aiMatchScore: number | null; aiSummary: string | null };
+      };
+      if (!res.ok || !data.evaluation) return;
+      setCandidates((prev) =>
+        prev.map((c) =>
+          c.id === candidateId
+            ? {
+                ...c,
+                aiMatchScore: data.evaluation!.aiMatchScore,
+                aiSummary: data.evaluation!.aiSummary,
+              }
+            : c
+        )
+      );
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
+  async function handleOpenReplacementClaim(candidate: PipelineCandidateItem) {
+    setUpdatingId(candidate.id);
+    setClaimBanner(null);
+    try {
+      const reason =
+        closingNotesMap[candidate.id]?.trim() ||
+        "Kandidat tidak melanjutkan / mengundurkan diri dalam masa garansi";
+      const res = await fetch("/api/replacement", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: candidate.project.id,
+          originalCandidateId: candidate.id,
+          reason,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        claim?: { id: string; guaranteeExpiresAt: string; reason: string };
+        alreadyOpen?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !json.claim) {
+        setClaimBanner(json.error || "Gagal membuka klaim Replacement Guarantee.");
+        return;
+      }
+      if (!json.alreadyOpen) {
+        setOpenClaims((prev) => [
+          {
+            id: json.claim!.id,
+            projectCode: candidate.project.code,
+            projectTitle: candidate.project.title,
+            originalCandidateName:
+              candidate.fullName || candidate.waProfileName || candidate.waPhone,
+            reason: json.claim!.reason,
+            guaranteeExpiresAt: json.claim!.guaranteeExpiresAt,
+          },
+          ...prev,
+        ]);
+      }
+      setClaimBanner(
+        `Klaim Replacement Guarantee dibuka untuk ${candidate.project.code}. Pilih pengganti di Warm Talent Pool tanpa memotong kredit baru.`
+      );
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Filters */}
-      <div className="grid gap-3 sm:grid-cols-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Cari nama, no. WA, NIK, domisili..."
-          className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari nama, no. WA, NIK, domisili..."
+            className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+          />
+
+          <select
+            aria-label="Filter proyek"
+            value={projectFilter}
+            onChange={(e) => setProjectFilter(e.target.value)}
+            className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+          >
+            <option value="ALL">Semua Proyek</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.code} — {p.title}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter status kandidat"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as "ALL" | CandidateStatus)
+            }
+            className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+          >
+            {ALL_STATUSES.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <LocationAutocomplete
+          id="pipeline-location-filter"
+          placeholder="Filter lokasi domisili atau preferensi penempatan kandidat..."
+          value={locationFilter}
+          onChange={setLocationFilter}
         />
-
-        <select
-          aria-label="Filter proyek"
-          value={projectFilter}
-          onChange={(e) => setProjectFilter(e.target.value)}
-          className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
-        >
-          <option value="ALL">Semua Proyek</option>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.code} — {p.title}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filter status kandidat"
-          value={statusFilter}
-          onChange={(e) =>
-            setStatusFilter(e.target.value as "ALL" | CandidateStatus)
-          }
-          className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
-        >
-          {ALL_STATUSES.map((s) => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
-          ))}
-        </select>
       </div>
+
+      {/* Replacement Guarantee Open Claims Banner */}
+      {openClaims.length > 0 && (
+        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 space-y-2">
+          <div className="flex items-center gap-2 text-xs font-bold text-indigo-950">
+            <RefreshCw className="h-4 w-4 text-indigo-700" />
+            <span>
+              Replacement Guarantee Aktif ({openClaims.length} klaim bebas kuota)
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {openClaims.map((cl) => (
+              <div
+                key={cl.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 border border-indigo-200/80 px-3 py-2 text-xs"
+              >
+                <div>
+                  <span className="font-mono font-bold text-slate-900">
+                    {cl.projectCode}
+                  </span>{" "}
+                  · Pengganti untuk <strong>{cl.originalCandidateName}</strong>{" "}
+                  <span className="text-slate-500">({cl.reason})</span>
+                </div>
+                <Link
+                  href={`/talent-pool?replacementClaimId=${cl.id}`}
+                  className="inline-flex min-h-[34px] items-center rounded-lg bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                >
+                  Pilih Pengganti di Talent Pool →
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {claimBanner && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-900">
+          {claimBanner}
+        </div>
+      )}
 
       {/* Results Count */}
       <p className="text-xs font-medium text-slate-500">
@@ -232,6 +402,8 @@ export function CandidatesPipelineClient({
         <div className="space-y-4">
           {filtered.map((candidate) => {
             const meta = CANDIDATE_STATUS_META[candidate.status];
+            const matchStyle =
+              LOCATION_MATCH_BADGE[candidate.locationMatch.status];
             const isUpdating = updatingId === candidate.id;
             const docMap = new Map(candidate.documents.map((d) => [d.type, d]));
             const notesVal =
@@ -263,6 +435,26 @@ export function CandidatesPipelineClient({
                       <span className="rounded-md bg-[#faf8f5] border border-slate-200 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
                         {candidate.project.code}
                       </span>
+                      {candidate.locationMatch.status !== "UNSET" && (
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${matchStyle.badgeClass}`}
+                        >
+                          {matchStyle.shortPrefix}
+                          {candidate.locationMatch.label}
+                        </span>
+                      )}
+                      {candidate.aiMatchScore !== null && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-bold text-teal-800">
+                          <Sparkles className="h-3 w-3" />
+                          AI: {candidate.aiMatchScore}%
+                        </span>
+                      )}
+                      {candidate.pdpConsentAt && (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700">
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          PDP
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
@@ -346,19 +538,45 @@ export function CandidatesPipelineClient({
                   })}
                 </div>
 
-                {/* Scheduled Interview or Knockout Rejection */}
+                {/* Scheduled Interview & QR Check-in */}
                 {candidate.interviewSlot && (
-                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-950">
-                    <CalendarCheck2 className="h-4 w-4 text-emerald-700 shrink-0" />
-                    <span>
-                      <strong>Jadwal Interview:</strong>{" "}
-                      {formatWibDate(candidate.interviewSlot.startTime)},{" "}
-                      {formatWibTime(candidate.interviewSlot.startTime)} –{" "}
-                      {formatWibTime(candidate.interviewSlot.endTime)} WIB
-                      {candidate.interviewSlot.locationOrLink
-                        ? ` · ${candidate.interviewSlot.locationOrLink}`
-                        : ""}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-950">
+                    <span className="inline-flex items-center gap-2">
+                      <CalendarCheck2 className="h-4 w-4 text-emerald-700 shrink-0" />
+                      <span>
+                        <strong>Jadwal Interview:</strong>{" "}
+                        {formatWibDate(candidate.interviewSlot.startTime)},{" "}
+                        {formatWibTime(candidate.interviewSlot.startTime)} –{" "}
+                        {formatWibTime(candidate.interviewSlot.endTime)} WIB
+                        {candidate.interviewSlot.locationOrLink
+                          ? ` · ${candidate.interviewSlot.locationOrLink}`
+                          : ""}
+                      </span>
                     </span>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                        {candidate.interviewSlot.attendanceStatus}
+                      </span>
+                      {candidate.interviewSlot.qrCheckinToken && (
+                        <Link
+                          href={`/checkin/${candidate.interviewSlot.qrCheckinToken}`}
+                          target="_blank"
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                        >
+                          <QrCode className="h-3 w-3" />
+                          QR Check-In
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {candidate.aiSummary && (
+                  <div className="rounded-xl border border-teal-200/80 bg-teal-50/40 px-3.5 py-2.5 text-xs text-slate-700">
+                    <span className="font-semibold text-teal-900">
+                      Ringkasan Gemini AI:
+                    </span>{" "}
+                    {candidate.aiSummary}
                   </div>
                 )}
 
@@ -472,6 +690,31 @@ export function CandidatesPipelineClient({
                       >
                         <XCircle className="h-3.5 w-3.5" />
                         Tolak
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={isUpdating}
+                      onClick={() => handleRunAiReview(candidate.id)}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-teal-200 bg-white px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {candidate.aiMatchScore !== null
+                        ? "Perbarui Skor AI"
+                        : "Evaluasi AI"}
+                    </button>
+
+                    {(candidate.status === "HIRED" ||
+                      candidate.status === "SHORTLISTED") && (
+                      <button
+                        type="button"
+                        disabled={isUpdating}
+                        onClick={() => handleOpenReplacementClaim(candidate)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-50 disabled:opacity-50"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Klaim Pengganti (Garansi)
                       </button>
                     )}
                   </div>

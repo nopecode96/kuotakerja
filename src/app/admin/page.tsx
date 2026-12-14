@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
+import { formatStandardLocationLabel } from "@/lib/regions";
 import { AdminDashboardClient } from "./_components/AdminDashboardClient";
 
 async function loadAdminData() {
@@ -12,24 +13,40 @@ async function loadAdminData() {
   await prisma.$queryRaw`SELECT 1`;
   const dbLatencyMs = Date.now() - startMs;
 
-  const [tenants, ledger, projectCount, candidateCount] = await Promise.all([
-    prisma.tenant.findMany({
-      orderBy: { createdAt: "desc" },
-      include: {
-        _count: { select: { projects: true, candidates: true } },
-      },
-    }),
-    prisma.creditLedger.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 40,
-      include: {
-        tenant: { select: { name: true } },
-        project: { select: { code: true } },
-      },
-    }),
-    prisma.project.count(),
-    prisma.candidate.count(),
-  ]);
+  const [tenants, ledger, projectCount, candidateCount, candidates] =
+    await Promise.all([
+      prisma.tenant.findMany({
+        orderBy: { createdAt: "desc" },
+        include: {
+          province: { select: { name: true } },
+          regency: { select: { name: true } },
+          _count: { select: { projects: true, candidates: true } },
+        },
+      }),
+      prisma.creditLedger.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 40,
+        include: {
+          tenant: { select: { name: true } },
+          project: { select: { code: true } },
+        },
+      }),
+      prisma.project.count(),
+      prisma.candidate.count(),
+      prisma.candidate.findMany({
+        orderBy: { updatedAt: "desc" },
+        take: 80,
+        include: {
+          tenant: { select: { name: true } },
+          project: { select: { code: true, title: true, category: true } },
+          domicileProvince: { select: { name: true } },
+          domicileRegency: { select: { name: true } },
+          preferredLocations: {
+            select: { provinceId: true, regencyId: true, label: true },
+          },
+        },
+      }),
+    ]);
 
   return {
     health: {
@@ -47,6 +64,11 @@ async function loadAdminData() {
       email: t.email,
       waPhoneNumberId: t.waPhoneNumberId,
       waDisplayNumber: t.waDisplayNumber,
+      headquartersLabel:
+        formatStandardLocationLabel({
+          regencyName: t.regency?.name,
+          provinceName: t.province?.name,
+        }) || t.headquartersLabel,
       creditBalance: t.creditBalance,
       projectCount: t._count.projects,
       candidateCount: t._count.candidates,
@@ -60,6 +82,26 @@ async function loadAdminData() {
       createdAt: l.createdAt.toISOString(),
       tenantName: l.tenant.name,
       projectCode: l.project?.code ?? null,
+    })),
+    candidates: candidates.map((c) => ({
+      id: c.id,
+      fullName: c.fullName,
+      waProfileName: c.waProfileName,
+      waPhone: c.waPhone,
+      domicile:
+        formatStandardLocationLabel({
+          regencyName: c.domicileRegency?.name,
+          provinceName: c.domicileProvince?.name,
+        }) || c.domicile,
+      domicileProvinceId: c.domicileProvinceId,
+      domicileRegencyId: c.domicileRegencyId,
+      preferredLocations: c.preferredLocations,
+      status: c.status,
+      inTalentPool: c.inTalentPool,
+      tenantName: c.tenant.name,
+      projectCode: c.project.code,
+      projectTitle: c.project.title,
+      projectCategory: c.project.category,
     })),
   };
 }
@@ -80,6 +122,7 @@ async function AdminContent() {
           health={data.health}
           initialTenants={data.tenants}
           initialLedger={data.ledger}
+          initialCandidates={data.candidates}
         />
       </div>
     </main>

@@ -95,7 +95,8 @@ function isTenantProtectedPath(pathname: string): boolean {
     pathname.startsWith("/projects") ||
     pathname.startsWith("/candidates") ||
     pathname.startsWith("/talent-pool") ||
-    pathname.startsWith("/billing")
+    pathname.startsWith("/billing") ||
+    pathname.startsWith("/settings")
   );
 }
 
@@ -198,7 +199,7 @@ export async function proxy(request: NextRequest) {
     if (pathname === "/") {
       return NextResponse.rewrite(new URL("/jobs", request.url));
     }
-    if (pathname.startsWith("/apply/") || pathname === "/jobs") {
+    if (pathname.startsWith("/apply/") || pathname.startsWith("/jobs")) {
       return NextResponse.next();
     }
     if (pathname === "/login" || isTenantProtectedPath(pathname)) {

@@ -1,8 +1,13 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { ReplacementClaimStatus } from "@prisma/client";
 import { Loader2 } from "lucide-react";
 import { buildClientShortlistUrl, buildJobsMagicLink } from "@/lib/domains";
 import { prisma } from "@/lib/prisma";
+import {
+  computeCandidateLocationMatch,
+  formatStandardLocationLabel,
+} from "@/lib/regions";
 import { requireDashboardTenant } from "@/lib/tenant";
 import {
   CandidatesPipelineClient,
@@ -12,7 +17,7 @@ import {
 async function loadPipelineData() {
   const tenant = await requireDashboardTenant();
 
-  const [candidates, projects] = await Promise.all([
+  const [candidates, projects, openClaims] = await Promise.all([
     prisma.candidate.findMany({
       where: { tenantId: tenant.id },
       orderBy: { updatedAt: "desc" },
@@ -22,8 +27,28 @@ async function loadPipelineData() {
             id: true,
             code: true,
             title: true,
+            category: true,
             shortlistToken: true,
             requiredDocuments: true,
+            provinceId: true,
+            regencyId: true,
+            placementLocations: {
+              select: {
+                provinceId: true,
+                regencyId: true,
+                label: true,
+              },
+            },
+          },
+        },
+        domicileProvince: { select: { name: true } },
+        domicileRegency: { select: { name: true } },
+        preferredLocations: {
+          select: {
+            provinceId: true,
+            regencyId: true,
+            districtId: true,
+            label: true,
           },
         },
         documents: {
@@ -40,6 +65,9 @@ async function loadPipelineData() {
             startTime: true,
             endTime: true,
             locationOrLink: true,
+            attendanceStatus: true,
+            qrCheckinToken: true,
+            checkedInAt: true,
           },
         },
         auditLogs: {
@@ -62,46 +90,102 @@ async function loadPipelineData() {
       orderBy: { createdAt: "desc" },
       select: { id: true, code: true, title: true },
     }),
+    prisma.replacementClaim.findMany({
+      where: { tenantId: tenant.id, status: ReplacementClaimStatus.OPEN },
+      orderBy: { createdAt: "desc" },
+      include: {
+        project: { select: { code: true, title: true } },
+        originalCandidate: { select: { fullName: true, waPhone: true } },
+      },
+    }),
   ]);
 
-  const items: PipelineCandidateItem[] = candidates.map((c) => ({
-    id: c.id,
-    fullName: c.fullName,
-    waProfileName: c.waProfileName,
-    waPhone: c.waPhone,
-    nik: c.nik,
-    domicile: c.domicile,
-    status: c.status,
-    inTalentPool: c.inTalentPool,
-    shortlistedAt: c.shortlistedAt?.toISOString() ?? null,
-    closingDecision: c.closingDecision,
-    closingNotes: c.closingNotes,
-    closedAt: c.closedAt?.toISOString() ?? null,
-    closedBy: c.closedBy,
-    rejectionReason: c.rejectionReason,
-    magicLinkToken: c.magicLinkToken,
-    magicLinkUrl: buildJobsMagicLink(c.magicLinkToken),
-    shortlistUrl: buildClientShortlistUrl(c.project.shortlistToken),
-    createdAt: c.createdAt.toISOString(),
-    project: c.project,
-    documents: c.documents.map((d) => ({
-      ...d,
-      expiryDate: d.expiryDate?.toISOString() ?? null,
-    })),
-    interviewSlot: c.interviewSlot
-      ? {
-          startTime: c.interviewSlot.startTime.toISOString(),
-          endTime: c.interviewSlot.endTime.toISOString(),
-          locationOrLink: c.interviewSlot.locationOrLink,
-        }
-      : null,
-    auditLogs: c.auditLogs.map((l) => ({
-      ...l,
-      createdAt: l.createdAt.toISOString(),
-    })),
-  }));
+  const items: PipelineCandidateItem[] = candidates.map((c) => {
+    const locationMatch = computeCandidateLocationMatch(
+      {
+        domicileProvinceId: c.domicileProvinceId,
+        domicileRegencyId: c.domicileRegencyId,
+        preferredLocations: c.preferredLocations,
+      },
+      {
+        provinceId: c.project.provinceId,
+        regencyId: c.project.regencyId,
+        placementLocations: c.project.placementLocations,
+      }
+    );
 
-  return { items, projects };
+    return {
+      id: c.id,
+      fullName: c.fullName,
+      waProfileName: c.waProfileName,
+      waPhone: c.waPhone,
+      nik: c.nik,
+      domicile:
+        formatStandardLocationLabel({
+          regencyName: c.domicileRegency?.name,
+          provinceName: c.domicileProvince?.name,
+        }) || c.domicile,
+      domicileProvinceId: c.domicileProvinceId,
+      domicileRegencyId: c.domicileRegencyId,
+      preferredLocations: c.preferredLocations,
+      locationMatch,
+      status: c.status,
+      inTalentPool: c.inTalentPool,
+      shortlistedAt: c.shortlistedAt?.toISOString() ?? null,
+      closingDecision: c.closingDecision,
+      closingNotes: c.closingNotes,
+      closedAt: c.closedAt?.toISOString() ?? null,
+      closedBy: c.closedBy,
+      rejectionReason: c.rejectionReason,
+      magicLinkToken: c.magicLinkToken,
+      magicLinkUrl: buildJobsMagicLink(c.magicLinkToken),
+      shortlistUrl: buildClientShortlistUrl(c.project.shortlistToken),
+      aiMatchScore: c.aiMatchScore,
+      aiSummary: c.aiSummary,
+      pdpConsentAt: c.pdpConsentAt?.toISOString() ?? null,
+      createdAt: c.createdAt.toISOString(),
+      project: {
+        id: c.project.id,
+        code: c.project.code,
+        title: c.project.title,
+        category: c.project.category,
+        shortlistToken: c.project.shortlistToken,
+        requiredDocuments: c.project.requiredDocuments,
+      },
+      documents: c.documents.map((d) => ({
+        ...d,
+        expiryDate: d.expiryDate?.toISOString() ?? null,
+      })),
+      interviewSlot: c.interviewSlot
+        ? {
+            startTime: c.interviewSlot.startTime.toISOString(),
+            endTime: c.interviewSlot.endTime.toISOString(),
+            locationOrLink: c.interviewSlot.locationOrLink,
+            attendanceStatus: c.interviewSlot.attendanceStatus,
+            qrCheckinToken: c.interviewSlot.qrCheckinToken,
+            checkedInAt: c.interviewSlot.checkedInAt?.toISOString() ?? null,
+          }
+        : null,
+      auditLogs: c.auditLogs.map((l) => ({
+        ...l,
+        createdAt: l.createdAt.toISOString(),
+      })),
+    };
+  });
+
+  return {
+    items,
+    projects,
+    openClaims: openClaims.map((cl) => ({
+      id: cl.id,
+      projectCode: cl.project.code,
+      projectTitle: cl.project.title,
+      originalCandidateName:
+        cl.originalCandidate.fullName || cl.originalCandidate.waPhone,
+      reason: cl.reason,
+      guaranteeExpiresAt: cl.guaranteeExpiresAt.toISOString(),
+    })),
+  };
 }
 
 async function CandidatesContent() {
@@ -125,6 +209,7 @@ async function CandidatesContent() {
       <CandidatesPipelineClient
         initialCandidates={data.items}
         projects={data.projects}
+        initialOpenClaims={data.openClaims}
       />
     </div>
   );

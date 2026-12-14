@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Loader2 } from "lucide-react";
 import { buildClientShortlistUrl } from "@/lib/domains";
 import { prisma } from "@/lib/prisma";
+import { formatStandardLocationLabel } from "@/lib/regions";
 import { requireDashboardTenant } from "@/lib/tenant";
 import { buildWaMeLink } from "@/lib/whatsapp";
 import {
@@ -17,6 +18,9 @@ async function loadProjects() {
     where: { tenantId: tenant.id },
     orderBy: { createdAt: "desc" },
     include: {
+      province: { select: { name: true } },
+      regency: { select: { name: true } },
+      placementLocations: { select: { label: true } },
       candidates: { select: { status: true } },
       interviewSlots: { select: { status: true } },
     },
@@ -26,8 +30,14 @@ async function loadProjects() {
     id: p.id,
     code: p.code,
     title: p.title,
+    category: p.category,
     clientName: p.clientName,
-    location: p.location,
+    location:
+      formatStandardLocationLabel({
+        regencyName: p.regency?.name,
+        provinceName: p.province?.name,
+      }) || p.location,
+    placementLocations: p.placementLocations.map((pl) => pl.label),
     description: p.description,
     status: p.status,
     requiredDocuments: p.requiredDocuments,

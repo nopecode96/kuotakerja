@@ -6,6 +6,11 @@ import Link from "next/link";
 import type { DocumentType } from "@prisma/client";
 import { AlertCircle, ArrowLeft, Loader2, Plus, Trash2 } from "lucide-react";
 import { DOCUMENT_META } from "@/lib/screening";
+import { JOB_CATEGORIES } from "@/lib/regions";
+import {
+  LocationAutocomplete,
+  type LocationOptionValue,
+} from "@/components/ui/location-autocomplete";
 
 type KnockoutDraft = {
   id: string;
@@ -47,8 +52,14 @@ export function NewProjectForm({
   const router = useRouter();
   const [code, setCode] = useState("#");
   const [title, setTitle] = useState("");
+  const [category, setCategory] = useState("");
   const [clientName, setClientName] = useState("");
   const [location, setLocation] = useState("");
+  const [primaryLocation, setPrimaryLocation] =
+    useState<LocationOptionValue | null>(null);
+  const [placementLocations, setPlacementLocations] = useState<
+    LocationOptionValue[]
+  >([]);
   const [description, setDescription] = useState("");
 
   const [requiredDocuments, setRequiredDocuments] = useState<DocumentType[]>([
@@ -162,8 +173,17 @@ export function NewProjectForm({
           tenantId,
           code,
           title,
+          category: category || undefined,
           clientName: clientName || undefined,
           location: location || undefined,
+          provinceId: primaryLocation?.provinceId || undefined,
+          regencyId: primaryLocation?.regencyId || undefined,
+          districtId: primaryLocation?.districtId || undefined,
+          placementLocations: placementLocations.map((pl) => ({
+            provinceId: pl.provinceId,
+            regencyId: pl.regencyId,
+            districtId: pl.districtId,
+          })),
           description: description || undefined,
           requiredDocuments,
           knockoutQuestions: formattedQuestions,
@@ -238,6 +258,24 @@ export function NewProjectForm({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Kategori Pekerjaan
+            </label>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+            >
+              <option value="">-- Pilih Kategori Pekerjaan --</option>
+              {JOB_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Nama Perusahaan Klien
             </label>
             <input
@@ -249,15 +287,43 @@ export function NewProjectForm({
             />
           </div>
 
-          <div>
+          <div className="sm:col-span-2">
+            <LocationAutocomplete
+              id="project-primary-location"
+              label="Lokasi Penempatan Utama (Wilayah Master Indonesia)"
+              placeholder="Ketik kota, kabupaten, atau kecamatan (misal Bandung, Cikarang, Surabaya)..."
+              includeDistricts
+              value={primaryLocation}
+              onChange={(next) => {
+                setPrimaryLocation(next);
+                if (next?.label) {
+                  setLocation(next.label);
+                }
+              }}
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <LocationAutocomplete
+              id="project-multi-locations"
+              multiple
+              label="Area Penempatan Tambahan (Opsional, Multi-Lokasi)"
+              placeholder="Tambah kota atau provinsi penempatan lain untuk lowongan ini..."
+              helperText="Gunakan jika proyek membutuhkan kandidat dari lebih dari satu kota/area."
+              values={placementLocations}
+              onChange={setPlacementLocations}
+            />
+          </div>
+
+          <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Lokasi Penempatan
+              Catatan Alamat / Gedung Spesifik (Opsional)
             </label>
             <input
               type="text"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              placeholder="Contoh: Cakung, Jakarta Timur"
+              placeholder="Otomatis terisi dari lokasi master, dapat ditambah nama gedung/kawasan industri"
               className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
             />
           </div>

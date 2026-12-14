@@ -1,7 +1,16 @@
-import { CandidateStatus, SlotStatus } from "@prisma/client";
+import crypto from "node:crypto";
+import { AttendanceStatus, CandidateStatus, SlotStatus } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { evaluateCandidateProfileWithAi } from "@/lib/gemini";
+import { computeRetentionDate, PDP_CONSENT_VERSION } from "@/lib/pdp";
 import { prisma } from "@/lib/prisma";
+import {
+  computeCandidateLocationMatch,
+  matchIndonesianRegionFromText,
+  resolveLocationSelectionList,
+  resolveRegionSelection,
+} from "@/lib/regions";
 import {
   evaluateKnockoutQuestions,
   parseKnockoutQuestions,
@@ -16,6 +25,20 @@ const ApplyPostSchema = z.discriminatedUnion("action", [
     action: z.literal("SUBMIT_KNOCKOUT"),
     fullName: z.string().trim().min(2, "Nama lengkap minimal 2 karakter"),
     domicile: z.string().trim().optional(),
+    domicileProvinceId: z.string().trim().optional(),
+    domicileRegencyId: z.string().trim().optional(),
+    domicileDistrictId: z.string().trim().optional(),
+    pdpConsentAccepted: z.boolean().optional(),
+    preferredLocations: z
+      .array(
+        z.object({
+          provinceId: z.string().trim().min(1),
+          regencyId: z.string().trim().nullable().optional(),
+          districtId: z.string().trim().nullable().optional(),
+        })
+      )
+      .max(10)
+      .optional(),
     answers: z.record(
       z.string(),
       z.union([z.string(), z.number(), z.boolean()])
@@ -45,6 +68,7 @@ async function loadCandidateByToken(token: string) {
           waPhoneNumberId: true,
           waDisplayNumber: true,
           waAccessToken: true,
+          pdpRetentionDays: true,
         },
       },
       project: {
@@ -52,12 +76,18 @@ async function loadCandidateByToken(token: string) {
           id: true,
           code: true,
           title: true,
+          category: true,
           clientName: true,
           location: true,
+          provinceId: true,
+          regencyId: true,
           description: true,
           status: true,
           knockoutQuestions: true,
           requiredDocuments: true,
+          placementLocations: {
+            select: { provinceId: true, regencyId: true },
+          },
         },
       },
       documents: {
@@ -86,6 +116,9 @@ async function loadCandidateByToken(token: string) {
           interviewerName: true,
           status: true,
           bookedAt: true,
+          attendanceStatus: true,
+          qrCheckinToken: true,
+          checkedInAt: true,
         },
       },
     },
@@ -224,15 +257,47 @@ export async function POST(
     );
     const evaluation = evaluateKnockoutQuestions(questions, parsed.data.answers);
 
+    const explicitRegion = await resolveRegionSelection({
+      provinceId: parsed.data.domicileProvinceId || null,
+      regencyId: parsed.data.domicileRegencyId || null,
+      districtId: parsed.data.domicileDistrictId || null,
+    });
+    const matchedFromText =
+      !explicitRegion.provinceId && parsed.data.domicile
+        ? await matchIndonesianRegionFromText(parsed.data.domicile)
+        : null;
+    const region = explicitRegion.provinceId
+      ? explicitRegion
+      : matchedFromText ?? explicitRegion;
+    const resolvedDomicile =
+      parsed.data.domicile || region.locationLabel || null;
+    const validPreferredLocations = await resolveLocationSelectionList(
+      parsed.data.preferredLocations
+    );
+
     if (!evaluation.passed) {
       await prisma.candidate.update({
         where: { id: candidate.id },
         data: {
           fullName: parsed.data.fullName,
-          domicile: parsed.data.domicile || null,
+          domicile: resolvedDomicile,
+          domicileProvinceId: region.provinceId,
+          domicileRegencyId: region.regencyId,
+          domicileDistrictId: region.districtId,
           knockoutAnswers: evaluation,
           status: CandidateStatus.KNOCKOUT_FAILED,
           rejectionReason: evaluation.failureReason,
+          pdpConsentAt: candidate.pdpConsentAt ?? new Date(),
+          pdpConsentVersion: PDP_CONSENT_VERSION,
+          pdpRetentionUntil: computeRetentionDate(candidate.tenant.pdpRetentionDays),
+          ...(parsed.data.preferredLocations !== undefined
+            ? {
+                preferredLocations: {
+                  deleteMany: {},
+                  create: validPreferredLocations,
+                },
+              }
+            : {}),
         },
       });
 
@@ -247,11 +312,25 @@ export async function POST(
       where: { id: candidate.id },
       data: {
         fullName: parsed.data.fullName,
-        domicile: parsed.data.domicile || null,
+        domicile: resolvedDomicile,
+        domicileProvinceId: region.provinceId,
+        domicileRegencyId: region.regencyId,
+        domicileDistrictId: region.districtId,
         knockoutAnswers: evaluation,
         knockoutPassedAt: new Date(),
         status: CandidateStatus.PENDING_DOCUMENTS,
         rejectionReason: null,
+        pdpConsentAt: candidate.pdpConsentAt ?? new Date(),
+        pdpConsentVersion: PDP_CONSENT_VERSION,
+        pdpRetentionUntil: computeRetentionDate(candidate.tenant.pdpRetentionDays),
+        ...(parsed.data.preferredLocations !== undefined
+          ? {
+              preferredLocations: {
+                deleteMany: {},
+                create: validPreferredLocations,
+              },
+            }
+          : {}),
       },
     });
 
@@ -292,6 +371,7 @@ export async function POST(
   }
 
   const slotId = parsed.data.slotId;
+  const qrCheckinToken = crypto.randomBytes(16).toString("base64url");
 
   try {
     const bookedSlot = await prisma.$transaction(async (tx) => {
@@ -307,6 +387,10 @@ export async function POST(
           status: SlotStatus.BOOKED,
           candidateId: candidate.id,
           bookedAt: new Date(),
+          attendanceStatus: AttendanceStatus.CONFIRMED,
+          attendanceConfirmedAt: new Date(),
+          attendanceUpdatedAt: new Date(),
+          qrCheckinToken,
         },
       });
 
@@ -332,9 +416,55 @@ export async function POST(
           interviewerName: true,
           status: true,
           bookedAt: true,
+          attendanceStatus: true,
+          qrCheckinToken: true,
+          checkedInAt: true,
         },
       });
     });
+
+    if (!candidate.aiEvaluatedAt) {
+      const match = computeCandidateLocationMatch(
+        {
+          domicileProvinceId: candidate.domicileProvinceId,
+          domicileRegencyId: candidate.domicileRegencyId,
+        },
+        {
+          provinceId: candidate.project.provinceId,
+          regencyId: candidate.project.regencyId,
+          placementLocations: candidate.project.placementLocations,
+        }
+      );
+      const aiEval = await evaluateCandidateProfileWithAi({
+        candidate: {
+          fullName: candidate.fullName ?? candidate.waProfileName,
+          domicile: candidate.domicile,
+          knockoutAnswers: candidate.knockoutAnswers,
+          cvExtractedData: candidate.cvExtractedData,
+          verifiedDocTypes: candidate.documents
+            .filter((d) => d.verificationStatus === "VERIFIED")
+            .map((d) => d.type),
+          requiredDocCount: candidate.project.requiredDocuments.length,
+          locationMatchLabel: match.label,
+        },
+        project: {
+          title: candidate.project.title,
+          category: candidate.project.category,
+          location: candidate.project.location,
+          description: candidate.project.description,
+        },
+      });
+      await prisma.candidate.update({
+        where: { id: candidate.id },
+        data: {
+          aiMatchScore: aiEval.matchScore,
+          aiSummary: aiEval.summary,
+          aiStrengths: aiEval.strengths,
+          aiConcerns: aiEval.concerns,
+          aiEvaluatedAt: new Date(),
+        },
+      });
+    }
 
     const confirmationBody = buildInterviewConfirmationMessage({
       agencyName: candidate.tenant.name,

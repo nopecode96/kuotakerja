@@ -1,47 +1,39 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import type { CreditEntryType } from "@prisma/client";
 import { ArrowUpRight, Coins, Loader2, Plus } from "lucide-react";
-import { formatWibDateTimeShort } from "@/lib/format";
+import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { requireDashboardTenant } from "@/lib/tenant";
-
-const ENTRY_TYPE_META: Record<
-  CreditEntryType,
-  { label: string; badgeClass: string }
-> = {
-  TOP_UP: {
-    label: "Top-Up",
-    badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  },
-  SCREENING_DEDUCTION: {
-    label: "Screening Pelamar",
-    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
-  },
-  REFUND: {
-    label: "Refund",
-    badgeClass: "bg-sky-50 text-sky-800 border-sky-200",
-  },
-  ADJUSTMENT: {
-    label: "Penyesuaian",
-    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
-  },
-};
+import { BillingLedgerClient } from "./_components/BillingLedgerClient";
 
 async function loadBillingData() {
   const tenant = await requireDashboardTenant();
 
-  const ledger = await prisma.creditLedger.findMany({
-    where: { tenantId: tenant.id },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-    include: {
-      project: { select: { code: true } },
-    },
-  });
+  const [ledger, orders] = await Promise.all([
+    prisma.creditLedger.findMany({
+      where: { tenantId: tenant.id },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      include: {
+        project: { select: { code: true } },
+      },
+    }),
+    prisma.creditOrder.findMany({
+      where: { tenantId: tenant.id },
+      orderBy: { createdAt: "desc" },
+      take: 25,
+    }),
+  ]);
 
-  return { tenant, ledger };
+  let mockPaymentEnabled = false;
+  try {
+    mockPaymentEnabled = env.MOCK_WHATSAPP;
+  } catch {
+    mockPaymentEnabled = false;
+  }
+
+  return { tenant, ledger, orders, mockPaymentEnabled };
 }
 
 async function BillingContent() {
@@ -49,20 +41,21 @@ async function BillingContent() {
   const data = await loadBillingData();
   if (!data) return null;
 
-  const { tenant, ledger } = data;
+  const { tenant, ledger, orders, mockPaymentEnabled } = data;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
-            PAYG & Riwayat Kredit
+            PAYG &amp; Deduplikasi Pelamar Unik
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-            Kredit & Billing
+            Kredit &amp; Billing
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            1 kredit dipotong secara atomik per pelamar unik per proyek saat tautan pendaftaran dikirim via WhatsApp.
+            1 kredit dipotong secara atomik per pelamar unik (jendela deduplikasi{" "}
+            {tenant.dedupWindowDays} hari) dan bebas kuota untuk kandidat Replacement Guarantee.
           </p>
         </div>
 
@@ -103,75 +96,31 @@ async function BillingContent() {
         </Link>
       </section>
 
-      {/* Ledger History */}
-      <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-4">
-        <h2 className="text-base font-bold text-slate-900">
-          Riwayat Mutasi Kredit (CreditLedger)
-        </h2>
-
-        {ledger.length === 0 ? (
-          <p className="text-sm text-slate-500 py-6 text-center">
-            Belum ada transaksi kredit tercatat.
-          </p>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {ledger.map((entry) => {
-              const meta = ENTRY_TYPE_META[entry.type];
-              const isPositive = entry.delta > 0;
-              return (
-                <div
-                  key={entry.id}
-                  className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}
-                      >
-                        {meta.label}
-                      </span>
-                      {entry.project?.code && (
-                        <span className="rounded bg-[#faf8f5] border border-slate-200 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                          {entry.project.code}
-                        </span>
-                      )}
-                      <span className="text-xs text-slate-500">
-                        {formatWibDateTimeShort(entry.createdAt)} WIB
-                      </span>
-                    </div>
-                    <p className="text-sm text-slate-800">
-                      {entry.description}
-                    </p>
-                    {entry.expiresAt && (
-                      <p className="text-[11px] text-amber-700">
-                        Berlaku s/d{" "}
-                        {new Date(entry.expiresAt).toLocaleDateString("id-ID", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0">
-                    <span
-                      className={`text-base font-bold ${
-                        isPositive ? "text-emerald-700" : "text-slate-800"
-                      }`}
-                    >
-                      {isPositive ? `+${entry.delta}` : entry.delta}
-                    </span>
-                    <span className="text-xs text-slate-500">
-                      Saldo: {entry.balanceAfter.toLocaleString("id-ID")}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      <BillingLedgerClient
+        initialBalance={tenant.creditBalance}
+        lowCreditThreshold={tenant.lowCreditThreshold}
+        mockPaymentEnabled={mockPaymentEnabled}
+        initialLedger={ledger.map((e) => ({
+          id: e.id,
+          delta: e.delta,
+          balanceAfter: e.balanceAfter,
+          type: e.type,
+          description: e.description,
+          projectCode: e.project?.code ?? null,
+          expiresAt: e.expiresAt?.toISOString() ?? null,
+          createdAt: e.createdAt.toISOString(),
+        }))}
+        initialOrders={orders.map((o) => ({
+          id: o.id,
+          planCode: o.planCode,
+          creditAmount: o.creditAmount,
+          amountIdr: o.amountIdr,
+          status: o.status,
+          externalRef: o.externalRef,
+          paidAt: o.paidAt?.toISOString() ?? null,
+          createdAt: o.createdAt.toISOString(),
+        }))}
+      />
     </div>
   );
 }

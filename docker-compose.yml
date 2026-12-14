@@ -47,6 +47,9 @@ services:
       - "127.0.0.1:${APP_PORT:-3010}:3010"
     volumes:
       - uploads_data:/app/storage/documents
+    networks:
+      - default
+      - sf_net
     healthcheck:
       test:
         [
@@ -61,3 +64,9 @@ services:
 volumes:
   postgres_data:
   uploads_data:
+
+networks:
+  default:
+  sf_net:
+    name: sistemforwarding_sf_net
+    external: true

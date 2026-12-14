@@ -3,6 +3,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthenticatedTenant } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import {
+  matchIndonesianRegionFromText,
+  resolveLocationSelectionList,
+  resolveRegionSelection,
+} from "@/lib/regions";
 import { KnockoutQuestionsArraySchema } from "@/lib/screening";
 import { buildWaMeLink } from "@/lib/whatsapp";
 
@@ -29,8 +34,22 @@ const CreateProjectSchema = z.object({
   tenantSlug: z.string().optional(),
   code: z.string().trim().min(2, "Kode lowongan minimal 2 karakter").max(32),
   title: z.string().trim().min(3, "Judul lowongan minimal 3 karakter"),
+  category: z.string().trim().max(80).optional(),
   clientName: z.string().trim().optional(),
   location: z.string().trim().optional(),
+  provinceId: z.string().trim().optional(),
+  regencyId: z.string().trim().optional(),
+  districtId: z.string().trim().optional(),
+  placementLocations: z
+    .array(
+      z.object({
+        provinceId: z.string().trim().min(1),
+        regencyId: z.string().trim().nullable().optional(),
+        districtId: z.string().trim().nullable().optional(),
+      })
+    )
+    .max(20)
+    .optional(),
   description: z.string().trim().optional(),
   status: z.nativeEnum(ProjectStatus).optional(),
   knockoutQuestions: KnockoutQuestionsArraySchema.default([]),
@@ -47,6 +66,9 @@ export async function GET(request: NextRequest) {
   }
 
   const statusFilter = request.nextUrl.searchParams.get("status");
+  const provinceIdFilter = request.nextUrl.searchParams.get("provinceId");
+  const regencyIdFilter = request.nextUrl.searchParams.get("regencyId");
+  const categoryFilter = request.nextUrl.searchParams.get("category");
 
   const parsedStatus = statusFilter
     ? z.nativeEnum(ProjectStatus).safeParse(statusFilter)
@@ -56,9 +78,40 @@ export async function GET(request: NextRequest) {
     where: {
       tenantId: tenant.id,
       ...(parsedStatus?.success ? { status: parsedStatus.data } : {}),
+      ...(regencyIdFilter
+        ? {
+            OR: [
+              { regencyId: regencyIdFilter },
+              { placementLocations: { some: { regencyId: regencyIdFilter } } },
+            ],
+          }
+        : provinceIdFilter
+          ? {
+              OR: [
+                { provinceId: provinceIdFilter },
+                {
+                  placementLocations: {
+                    some: { provinceId: provinceIdFilter },
+                  },
+                },
+              ],
+            }
+          : {}),
+      ...(categoryFilter ? { category: categoryFilter } : {}),
     },
     orderBy: { createdAt: "desc" },
     include: {
+      province: { select: { id: true, name: true } },
+      regency: { select: { id: true, name: true } },
+      placementLocations: {
+        select: {
+          id: true,
+          provinceId: true,
+          regencyId: true,
+          districtId: true,
+          label: true,
+        },
+      },
       candidates: {
         select: { status: true },
       },
@@ -85,8 +138,15 @@ export async function GET(request: NextRequest) {
       tenantId: p.tenantId,
       code: p.code,
       title: p.title,
+      category: p.category,
       clientName: p.clientName,
       location: p.location,
+      provinceId: p.provinceId,
+      regencyId: p.regencyId,
+      districtId: p.districtId,
+      provinceName: p.province?.name ?? null,
+      regencyName: p.regency?.name ?? null,
+      placementLocations: p.placementLocations,
       description: p.description,
       status: p.status,
       requiredDocuments: p.requiredDocuments,
@@ -171,6 +231,50 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  const explicitRegion = await resolveRegionSelection({
+    provinceId: parsed.data.provinceId || null,
+    regencyId: parsed.data.regencyId || null,
+    districtId: parsed.data.districtId || null,
+  });
+
+  const extraPlacementLocations = await resolveLocationSelectionList(
+    parsed.data.placementLocations
+  );
+
+  const matchedTextRegion =
+    !explicitRegion.provinceId &&
+    extraPlacementLocations.length === 0 &&
+    parsed.data.location
+      ? await matchIndonesianRegionFromText(parsed.data.location)
+      : null;
+
+  const primaryRegion = explicitRegion.provinceId
+    ? explicitRegion
+    : extraPlacementLocations[0]
+      ? {
+          provinceId: extraPlacementLocations[0].provinceId,
+          regencyId: extraPlacementLocations[0].regencyId,
+          districtId: extraPlacementLocations[0].districtId,
+          locationLabel: extraPlacementLocations[0].label,
+        }
+      : matchedTextRegion ?? explicitRegion;
+
+  const combinedPlacements = await resolveLocationSelectionList([
+    ...(primaryRegion.provinceId
+      ? [
+          {
+            provinceId: primaryRegion.provinceId,
+            regencyId: primaryRegion.regencyId,
+            districtId: primaryRegion.districtId,
+          },
+        ]
+      : []),
+    ...(parsed.data.placementLocations ?? []),
+  ]);
+
+  const resolvedLocation =
+    parsed.data.location || primaryRegion.locationLabel || null;
+
   try {
     const project = await prisma.$transaction(async (tx) => {
       const created = await tx.project.create({
@@ -178,13 +282,24 @@ export async function POST(request: NextRequest) {
           tenantId: tenant.id,
           code: normalizedCode,
           title: parsed.data.title,
+          category: parsed.data.category || null,
           clientName: parsed.data.clientName || null,
-          location: parsed.data.location || null,
+          location: resolvedLocation,
+          provinceId: primaryRegion.provinceId,
+          regencyId: primaryRegion.regencyId,
+          districtId: primaryRegion.districtId,
           description: parsed.data.description || null,
           status: parsed.data.status ?? ProjectStatus.ACTIVE,
           knockoutQuestions:
             parsed.data.knockoutQuestions as Prisma.InputJsonValue,
           requiredDocuments: parsed.data.requiredDocuments,
+          ...(combinedPlacements.length > 0
+            ? {
+                placementLocations: {
+                  create: combinedPlacements,
+                },
+              }
+            : {}),
         },
       });
 

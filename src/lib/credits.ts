@@ -1,4 +1,11 @@
-import { CreditEntryType, CreditLedger, Prisma } from "@prisma/client";
+import crypto from "node:crypto";
+import {
+  CreditEntryType,
+  CreditLedger,
+  CreditOrderStatus,
+  Prisma,
+  ReplacementClaimStatus,
+} from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 export class InsufficientCreditsError extends Error {
@@ -22,6 +29,35 @@ export class TenantNotFoundError extends Error {
     this.tenantId = tenantId;
   }
 }
+
+export const CREDIT_PLANS = {
+  PAYG_500: {
+    code: "PAYG_500" as const,
+    name: "Starter PAYG 500 Kredit",
+    amount: 500,
+    amountIdr: 250_000,
+    expiresInMonths: 3,
+    description: "Top-up Paket PAYG 500 Kredit (Masa berlaku 3 bulan)",
+  },
+  PRO_1500: {
+    code: "PRO_1500" as const,
+    name: "Growth Agency 1.500 Kredit",
+    amount: 1500,
+    amountIdr: 650_000,
+    expiresInMonths: 12,
+    description: "Top-up Paket PRO 1.500 Kredit (Masa berlaku 12 bulan)",
+  },
+  ENTERPRISE_5000: {
+    code: "ENTERPRISE_5000" as const,
+    name: "Enterprise Outsourcing 5.000 Kredit",
+    amount: 5000,
+    amountIdr: 1_900_000,
+    expiresInMonths: 12,
+    description: "Top-up Paket Enterprise 5.000 Kredit (Masa berlaku 12 bulan)",
+  },
+} as const;
+
+export type CreditPlanCode = keyof typeof CREDIT_PLANS;
 
 export function buildScreeningIdempotencyKey(
   projectId: string,
@@ -47,13 +83,16 @@ export type DeductScreeningCreditInput = {
 
 export type DeductScreeningCreditResult = {
   alreadyDeducted: boolean;
-  ledger: CreditLedger;
+  dedupReason?: "SAME_PROJECT" | "TENANT_DEDUP_WINDOW" | "REPLACEMENT_GUARANTEE";
+  ledger: CreditLedger | null;
   balanceAfter: number;
 };
 
 /**
- * Atomically deducts 1 screening credit using idempotencyKey `screen:<projectId>:<waPhone>`.
- * Throws InsufficientCreditsError if the tenant's credit balance is 0.
+ * Atomically deducts 1 screening credit with:
+ * 1) Exact project+phone idempotency (`screen:<projectId>:<waPhone>`)
+ * 2) Cross-project applicant deduplication within Tenant.dedupWindowDays
+ * 3) Replacement Guarantee exemption when an OPEN ReplacementClaim covers this project
  */
 export async function deductScreeningCredit(
   input: DeductScreeningCreditInput
@@ -72,9 +111,77 @@ export async function deductScreeningCredit(
       if (existing) {
         return {
           alreadyDeducted: true,
+          dedupReason: "SAME_PROJECT",
           ledger: existing,
           balanceAfter: existing.balanceAfter,
         };
+      }
+
+      const tenant = await tx.tenant.findUnique({
+        where: { id: input.tenantId },
+        select: {
+          creditBalance: true,
+          dedupWindowDays: true,
+        },
+      });
+      if (!tenant) {
+        throw new TenantNotFoundError(input.tenantId);
+      }
+
+      // Check Replacement Guarantee claim for this project
+      const openReplacement = await tx.replacementClaim.findFirst({
+        where: {
+          tenantId: input.tenantId,
+          projectId: input.projectId,
+          status: ReplacementClaimStatus.OPEN,
+          freeCreditGranted: true,
+          guaranteeExpiresAt: { gt: new Date() },
+        },
+        select: { id: true },
+      });
+
+      if (openReplacement) {
+        return {
+          alreadyDeducted: true,
+          dedupReason: "REPLACEMENT_GUARANTEE",
+          ledger: null,
+          balanceAfter: tenant.creditBalance,
+        };
+      }
+
+      // Check cross-project applicant deduplication within dedupWindowDays
+      if (tenant.dedupWindowDays > 0) {
+        const windowStart = new Date(
+          Date.now() - tenant.dedupWindowDays * 24 * 60 * 60 * 1000
+        );
+        const recentSameApplicant = await tx.candidate.findFirst({
+          where: {
+            tenantId: input.tenantId,
+            waPhone: input.waPhone,
+            projectId: { not: input.projectId },
+            createdAt: { gte: windowStart },
+          },
+          select: { id: true, projectId: true },
+        });
+
+        if (recentSameApplicant) {
+          const priorLedger = await tx.creditLedger.findFirst({
+            where: {
+              tenantId: input.tenantId,
+              candidateId: recentSameApplicant.id,
+              type: CreditEntryType.SCREENING_DEDUCTION,
+              createdAt: { gte: windowStart },
+            },
+          });
+          if (priorLedger) {
+            return {
+              alreadyDeducted: true,
+              dedupReason: "TENANT_DEDUP_WINDOW",
+              ledger: priorLedger,
+              balanceAfter: tenant.creditBalance,
+            };
+          }
+        }
       }
 
       const updatedRows = await tx.$queryRaw<{ creditBalance: number }[]>`
@@ -87,13 +194,6 @@ export async function deductScreeningCredit(
       `;
 
       if (updatedRows.length === 0) {
-        const tenant = await tx.tenant.findUnique({
-          where: { id: input.tenantId },
-          select: { creditBalance: true },
-        });
-        if (!tenant) {
-          throw new TenantNotFoundError(input.tenantId);
-        }
         throw new InsufficientCreditsError(input.tenantId, tenant.creditBalance);
       }
 
@@ -109,7 +209,7 @@ export async function deductScreeningCredit(
           type: CreditEntryType.SCREENING_DEDUCTION,
           description:
             input.description ??
-            `Screening applicant ${input.waPhone} for project ${input.projectId}`,
+            `Screening pelamar unik ${input.waPhone} untuk proyek ${input.projectId}`,
           idempotencyKey,
         },
       });
@@ -128,6 +228,7 @@ export async function deductScreeningCredit(
       if (existing) {
         return {
           alreadyDeducted: true,
+          dedupReason: "SAME_PROJECT",
           ledger: existing,
           balanceAfter: existing.balanceAfter,
         };
@@ -151,10 +252,6 @@ export type CreditMutationResult = {
   balanceAfter: number;
 };
 
-/**
- * Atomically increments Tenant.creditBalance and records a TOP_UP CreditLedger entry.
- * Defaults to a 3-month PAYG expiry window if expiresAt is not provided.
- */
 export async function topUpCredits(
   input: TopUpCreditsInput
 ): Promise<CreditMutationResult> {
@@ -242,9 +339,6 @@ export type RefundCreditInput = {
   idempotencyKey: string;
 };
 
-/**
- * Atomically refunds +1 credit and records a REFUND CreditLedger entry.
- */
 export async function refundCredit(
   input: RefundCreditInput
 ): Promise<CreditMutationResult> {
@@ -310,4 +404,98 @@ export async function refundCredit(
     }
     throw error;
   }
+}
+
+/**
+ * Creates a PENDING CreditOrder invoice ready for payment gateway webhook confirmation.
+ */
+export async function createCreditOrder(params: {
+  tenantId: string;
+  planCode: CreditPlanCode;
+}) {
+  const plan = CREDIT_PLANS[params.planCode];
+  const externalRef = `KK-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+  return prisma.creditOrder.create({
+    data: {
+      tenantId: params.tenantId,
+      planCode: plan.code,
+      creditAmount: plan.amount,
+      amountIdr: plan.amountIdr,
+      status: CreditOrderStatus.PENDING,
+      externalRef,
+      expiresAt,
+      metadata: {
+        planName: plan.name,
+        expiresInMonths: plan.expiresInMonths,
+      },
+    },
+  });
+}
+
+/**
+ * Idempotently marks a CreditOrder PAID/FAILED/EXPIRED from payment webhook and credits Tenant balance.
+ */
+export async function processCreditOrderPayment(params: {
+  externalRef: string;
+  status: "PAID" | "FAILED" | "EXPIRED";
+  gatewayMetadata?: Record<string, unknown>;
+}) {
+  const order = await prisma.creditOrder.findUnique({
+    where: { externalRef: params.externalRef },
+  });
+  if (!order) return null;
+
+  if (order.status === CreditOrderStatus.PAID) {
+    return { order, alreadyProcessed: true, balanceAfter: null };
+  }
+
+  if (params.status !== "PAID") {
+    const updated = await prisma.creditOrder.update({
+      where: { id: order.id },
+      data: {
+        status:
+          params.status === "EXPIRED"
+            ? CreditOrderStatus.EXPIRED
+            : CreditOrderStatus.FAILED,
+      },
+    });
+    return { order: updated, alreadyProcessed: false, balanceAfter: null };
+  }
+
+  const plan =
+    CREDIT_PLANS[order.planCode as CreditPlanCode] ?? CREDIT_PLANS.PAYG_500;
+  const creditExpires = new Date();
+  creditExpires.setMonth(creditExpires.getMonth() + plan.expiresInMonths);
+
+  const mutation = await topUpCredits({
+    tenantId: order.tenantId,
+    amount: order.creditAmount,
+    description: `Pembayaran Invoice ${order.externalRef} (${plan.name})`,
+    expiresAt: creditExpires,
+    idempotencyKey: `order:${order.externalRef}`,
+  });
+
+  const updatedOrder = await prisma.creditOrder.update({
+    where: { id: order.id },
+    data: {
+      status: CreditOrderStatus.PAID,
+      paidAt: new Date(),
+      ...(params.gatewayMetadata
+        ? {
+            metadata: {
+              ...((order.metadata as Record<string, unknown>) ?? {}),
+              ...params.gatewayMetadata,
+            } as Prisma.InputJsonValue,
+          }
+        : {}),
+    },
+  });
+
+  return {
+    order: updatedOrder,
+    alreadyProcessed: mutation.alreadyProcessed,
+    balanceAfter: mutation.balanceAfter,
+  };
 }

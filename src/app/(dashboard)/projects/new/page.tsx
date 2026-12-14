@@ -39,7 +39,7 @@ async function NewProjectContent() {
           Buat Proyek Rekrutmen Baru
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Atur kode WhatsApp, syarat mutlak, dokumen wajib AI Vision, dan slot wawancara.
+          Atur kode WhatsApp, kategori, lokasi wilayah, syarat mutlak, dokumen wajib AI Vision, dan slot wawancara.
         </p>
       </div>
 

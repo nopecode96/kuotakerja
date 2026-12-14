@@ -6,6 +6,7 @@ import {
 } from "@/lib/credits";
 import { buildJobsMagicLink } from "@/lib/domains";
 import { prisma } from "@/lib/prisma";
+import { matchIndonesianRegionFromText } from "@/lib/regions";
 import {
   buildMagicLinkMessage,
   extractProjectCode,
@@ -186,6 +187,9 @@ export async function processInboundWhatsAppMessage(
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
       if (!candidate) {
+        const waMatchedRegion = await matchIndonesianRegionFromText(
+          input.messageBody
+        );
         try {
           candidate = await prisma.candidate.create({
             data: {
@@ -193,6 +197,10 @@ export async function processInboundWhatsAppMessage(
               projectId: matchedProject.id,
               waPhone,
               waProfileName: input.waProfileName ?? null,
+              domicile: waMatchedRegion?.locationLabel ?? null,
+              domicileProvinceId: waMatchedRegion?.provinceId ?? null,
+              domicileRegencyId: waMatchedRegion?.regencyId ?? null,
+              domicileDistrictId: waMatchedRegion?.districtId ?? null,
               magicLinkToken: token,
               magicLinkExpiresAt: expiresAt,
               status: CandidateStatus.PENDING_SCREENING,
@@ -222,7 +230,7 @@ export async function processInboundWhatsAppMessage(
         });
       }
 
-      if (!deduction.ledger.candidateId) {
+      if (deduction.ledger && !deduction.ledger.candidateId) {
         await prisma.creditLedger.update({
           where: { id: deduction.ledger.id },
           data: { candidateId: candidate.id },

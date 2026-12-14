@@ -104,7 +104,7 @@ export function attachSessionCookie(
   const token = createSessionToken({
     tenantId: tenant.id,
     slug: tenant.slug,
-    email: tenant.email ?? `${tenant.slug}@kuotakerja.id`,
+    email: tenant.email ?? `${tenant.slug}@kuotakerja.com`,
   });
 
   const hostInfo = requestHeaders ? extractRequestHost(requestHeaders) : null;

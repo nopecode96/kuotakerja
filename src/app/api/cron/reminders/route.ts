@@ -2,11 +2,13 @@ import crypto from "node:crypto";
 import { SlotStatus } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { EnvValidationError, getCronSecret } from "@/lib/env";
+import { anonymizeExpiredCandidates } from "@/lib/pdp";
 import { prisma } from "@/lib/prisma";
 import {
   buildInterviewReminderMessage,
   sendWhatsAppText,
 } from "@/lib/whatsapp";
+import { processWhatsAppQueueBatch } from "@/lib/whatsapp-queue";
 
 function verifyCronAuthorization(request: NextRequest): boolean {
   const expected = getCronSecret();
@@ -161,11 +163,18 @@ async function runReminderJob(request: NextRequest) {
     }
   }
 
+  const [queueDrain, pdpCleanup] = await Promise.all([
+    processWhatsAppQueueBatch({ limit: 50 }),
+    anonymizeExpiredCandidates(),
+  ]);
+
   return NextResponse.json({
     ok: true,
     sent24h,
     sent3h,
     skipped,
+    queueDrain,
+    pdpCleanup,
     checkedAt: now.toISOString(),
   });
 }

@@ -10,6 +10,7 @@ import {
   LogOut,
   Menu,
   MessageSquareCode,
+  Settings,
   Sparkles,
   Users,
   X,
@@ -26,7 +27,7 @@ type DashboardShellProps = {
 type NavItem = {
   href: string;
   label: string;
-  icon: "overview" | "projects" | "candidates" | "pool" | "billing" | "sim";
+  icon: "overview" | "projects" | "candidates" | "pool" | "billing" | "settings" | "sim";
   matchPrefix?: boolean;
 };
 
@@ -56,6 +57,12 @@ const BASE_NAV: NavItem[] = [
     icon: "billing",
     matchPrefix: true,
   },
+  {
+    href: "/settings",
+    label: "Pengaturan Agensi",
+    icon: "settings",
+    matchPrefix: true,
+  },
 ];
 
 function renderNavIcon(icon: NavItem["icon"], active: boolean) {
@@ -71,6 +78,8 @@ function renderNavIcon(icon: NavItem["icon"], active: boolean) {
       return <Sparkles className={cls} />;
     case "billing":
       return <Coins className={cls} />;
+    case "settings":
+      return <Settings className={cls} />;
     case "sim":
       return <MessageSquareCode className={cls} />;
   }

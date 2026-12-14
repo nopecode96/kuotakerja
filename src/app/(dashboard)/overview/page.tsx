@@ -1,17 +1,21 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { CandidateStatus, ProjectStatus } from "@prisma/client";
+import { CandidateStatus, ProjectStatus, ReplacementClaimStatus } from "@prisma/client";
 import {
+  AlertTriangle,
   ArrowRight,
   Briefcase,
   CalendarCheck2,
   CheckCircle2,
   Coins,
   Loader2,
+  MessageSquare,
   Plus,
+  RefreshCw,
   Users,
 } from "lucide-react";
+import { getWhatsAppQueueCounts } from "@/lib/whatsapp-queue";
 import { buildClientShortlistUrl } from "@/lib/domains";
 import {
   CANDIDATE_STATUS_META,
@@ -30,6 +34,8 @@ async function loadOverviewData() {
     scheduledCount,
     activeProjects,
     recentCandidates,
+    openClaimsCount,
+    waQueueCounts,
   ] = await Promise.all([
     prisma.candidate.count({ where: { tenantId: tenant.id } }),
     prisma.candidate.count({
@@ -70,6 +76,13 @@ async function loadOverviewData() {
         interviewSlot: { select: { startTime: true } },
       },
     }),
+    prisma.replacementClaim.count({
+      where: {
+        tenantId: tenant.id,
+        status: ReplacementClaimStatus.OPEN,
+      },
+    }),
+    getWhatsAppQueueCounts(tenant.id),
   ]);
 
   return {
@@ -79,6 +92,8 @@ async function loadOverviewData() {
     scheduledCount,
     activeProjects,
     recentCandidates,
+    openClaimsCount,
+    waQueueCounts,
   };
 }
 
@@ -94,6 +109,8 @@ async function OverviewContent() {
     scheduledCount,
     activeProjects,
     recentCandidates,
+    openClaimsCount,
+    waQueueCounts,
   } = data;
 
   const kpis = [
@@ -152,6 +169,29 @@ async function OverviewContent() {
         </Link>
       </div>
 
+      {/* Low-Credit Alert + Operational Highlights */}
+      {tenant.creditBalance <= tenant.lowCreditThreshold && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-amber-950">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">
+                Kuota Menipis: {tenant.creditBalance} kredit tersisa
+              </p>
+              <p className="text-xs text-amber-900">
+                Ambang minimum disetel di {tenant.lowCreditThreshold} kredit. Isi ulang sebelum pelamar WhatsApp tertahan.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/billing/topup"
+            className="min-h-[40px] inline-flex items-center rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+          >
+            Top-Up Kredit
+          </Link>
+        </div>
+      )}
+
       {/* KPI Cards */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {kpis.map((kpi) => {
@@ -178,6 +218,53 @@ async function OverviewContent() {
             </div>
           );
         })}
+      </section>
+
+      {/* Queue & Replacement Guarantee Operational Strip */}
+      <section className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 border border-teal-200 text-teal-700">
+              <MessageSquare className="h-4.5 w-4.5" />
+            </span>
+            <div>
+              <p className="text-xs font-semibold text-slate-900">
+                Antrean Broadcast WhatsApp
+              </p>
+              <p className="text-xs text-slate-500">
+                {waQueueCounts.QUEUED} antre · {waQueueCounts.DELIVERED + waQueueCounts.SENT} terkirim
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/talent-pool"
+            className="text-xs font-semibold text-teal-700 hover:underline"
+          >
+            Kelola Antrean →
+          </Link>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700">
+              <RefreshCw className="h-4.5 w-4.5" />
+            </span>
+            <div>
+              <p className="text-xs font-semibold text-slate-900">
+                Replacement Guarantee Terbuka
+              </p>
+              <p className="text-xs text-slate-500">
+                {openClaimsCount} klaim aktif siap pengganti bebas kuota
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/candidates"
+            className="text-xs font-semibold text-indigo-700 hover:underline"
+          >
+            Lihat Pipeline →
+          </Link>
+        </div>
       </section>
 
       {/* Two-Column Operational View */}

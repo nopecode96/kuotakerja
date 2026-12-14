@@ -3,11 +3,20 @@
 import { useState } from "react";
 import { AlertCircle, ArrowRight, Loader2 } from "lucide-react";
 import type { KnockoutAnswerValue, KnockoutQuestion } from "@/lib/screening";
+import {
+  LocationAutocomplete,
+  type LocationOptionValue,
+} from "@/components/ui/location-autocomplete";
 
 type KnockoutStepProps = {
   token: string;
   initialFullName: string | null;
   initialDomicile: string | null;
+  initialDomicileProvinceId?: string | null;
+  initialDomicileRegencyId?: string | null;
+  initialDomicileDistrictId?: string | null;
+  initialDomicileLabel?: string | null;
+  initialPreferredLocations?: LocationOptionValue[];
   questions: KnockoutQuestion[];
   onPassed: (fullName: string) => void;
   onFailed: (reason: string) => void;
@@ -17,12 +26,32 @@ export function KnockoutStep({
   token,
   initialFullName,
   initialDomicile,
+  initialDomicileProvinceId,
+  initialDomicileRegencyId,
+  initialDomicileDistrictId,
+  initialDomicileLabel,
+  initialPreferredLocations = [],
   questions,
   onPassed,
   onFailed,
 }: KnockoutStepProps) {
   const [fullName, setFullName] = useState(initialFullName ?? "");
   const [domicile, setDomicile] = useState(initialDomicile ?? "");
+  const [selectedDomicile, setSelectedDomicile] =
+    useState<LocationOptionValue | null>(
+      initialDomicileProvinceId
+        ? {
+            provinceId: initialDomicileProvinceId,
+            regencyId: initialDomicileRegencyId ?? null,
+            districtId: initialDomicileDistrictId ?? null,
+            label: initialDomicileLabel || initialDomicile || "",
+          }
+        : null
+    );
+  const [preferredLocations, setPreferredLocations] = useState<
+    LocationOptionValue[]
+  >(initialPreferredLocations);
+  const [pdpConsentAccepted, setPdpConsentAccepted] = useState(true);
   const [answers, setAnswers] = useState<Record<string, KnockoutAnswerValue>>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +66,13 @@ export function KnockoutStep({
 
     if (fullName.trim().length < 2) {
       setError("Mohon isi nama lengkap Anda sesuai KTP.");
+      return;
+    }
+
+    if (!pdpConsentAccepted) {
+      setError(
+        "Anda wajib menyetujui persetujuan pemrosesan data pribadi (UU PDP) sebelum melanjutkan."
+      );
       return;
     }
 
@@ -57,6 +93,15 @@ export function KnockoutStep({
           action: "SUBMIT_KNOCKOUT",
           fullName: fullName.trim(),
           domicile: domicile.trim() || undefined,
+          domicileProvinceId: selectedDomicile?.provinceId || undefined,
+          domicileRegencyId: selectedDomicile?.regencyId || undefined,
+          domicileDistrictId: selectedDomicile?.districtId || undefined,
+          preferredLocations: preferredLocations.map((loc) => ({
+            provinceId: loc.provinceId,
+            regencyId: loc.regencyId,
+            districtId: loc.districtId,
+          })),
+          pdpConsentAccepted,
           answers,
         }),
       });
@@ -112,12 +157,26 @@ export function KnockoutStep({
           />
         </div>
 
+        <LocationAutocomplete
+          id="domicile-autocomplete"
+          label="Cari Wilayah Domisili (Kota / Kabupaten / Kecamatan)"
+          placeholder="Ketik misal Bandung, Antapani, Jakarta Selatan..."
+          includeDistricts
+          value={selectedDomicile}
+          onChange={(next) => {
+            setSelectedDomicile(next);
+            if (next?.label) {
+              setDomicile(next.label);
+            }
+          }}
+        />
+
         <div>
           <label
             htmlFor="domicile"
-            className="block text-sm font-medium text-slate-700 mb-1.5"
+            className="block text-xs font-semibold text-slate-700 mb-1.5"
           >
-            Domisili (Kota / Kecamatan)
+            Catatan Domisili Lengkap
           </label>
           <input
             id="domicile"
@@ -125,9 +184,19 @@ export function KnockoutStep({
             value={domicile}
             onChange={(e) => setDomicile(e.target.value)}
             placeholder="Contoh: Coblong, Kota Bandung"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
           />
         </div>
+
+        <LocationAutocomplete
+          id="preferred-locations-autocomplete"
+          multiple
+          label="Lokasi Bersedia Ditempatkan (Opsional, Multi-Pilih)"
+          placeholder="Tambah kota atau provinsi kesediaan penempatan..."
+          helperText="Membantu tim rekrutmen mencocokkan Anda ke lowongan di kota sekitar."
+          values={preferredLocations}
+          onChange={setPreferredLocations}
+        />
       </div>
 
       {questions.length > 0 && (
@@ -209,6 +278,21 @@ export function KnockoutStep({
           ))}
         </div>
       )}
+
+      <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-4">
+        <label className="flex items-start gap-3 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={pdpConsentAccepted}
+            onChange={(e) => setPdpConsentAccepted(e.target.checked)}
+            className="mt-1 h-4.5 w-4.5 accent-emerald-600 shrink-0"
+          />
+          <span className="text-xs text-slate-700 leading-relaxed">
+            <strong>Persetujuan Pemrosesan Data Pribadi (UU No. 27/2022 PDP):</strong>{" "}
+            Saya menyetujui data diri, nomor WhatsApp, dan dokumen kependudukan saya diproses oleh tim rekrutmen menggunakan verifikasi AI untuk proses seleksi lowongan ini sesuai kebijakan retensi data.
+          </span>
+        </label>
+      </div>
 
       {error && (
         <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800">

@@ -1,9 +1,11 @@
 import type {
+  AttendanceStatus,
   CandidateStatus,
   DocumentType,
   DocumentVerificationStatus,
   SlotStatus,
 } from "@prisma/client";
+import type { LocationOptionValue } from "@/components/ui/location-autocomplete";
 import type { KnockoutQuestion } from "@/lib/screening";
 
 export type ApplyDocumentItem = {
@@ -34,6 +36,9 @@ export type ApplySlotItem = {
   interviewerName: string | null;
   status?: SlotStatus;
   bookedAt?: string | null;
+  attendanceStatus?: AttendanceStatus;
+  qrCheckinToken?: string | null;
+  checkedInAt?: string | null;
 };
 
 export type ApplyPayload = {
@@ -44,6 +49,12 @@ export type ApplyPayload = {
     waProfileName: string | null;
     fullName: string | null;
     domicile: string | null;
+    domicileProvinceId: string | null;
+    domicileRegencyId: string | null;
+    domicileDistrictId: string | null;
+    domicileLabel: string | null;
+    preferredLocations: LocationOptionValue[];
+    pdpConsentAt?: string | null;
     status: CandidateStatus;
     rejectionReason: string | null;
     knockoutPassedAt: string | null;

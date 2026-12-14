@@ -2,7 +2,7 @@
 set -eu
 
 echo "[entrypoint] Syncing Prisma schema with PostgreSQL..."
-npx prisma db push --skip-generate
+npx prisma db push --skip-generate --accept-data-loss
 
 echo "[entrypoint] Running idempotent seed..."
 npx prisma db seed

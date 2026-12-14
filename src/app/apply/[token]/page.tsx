@@ -3,6 +3,9 @@ import { connection } from "next/server";
 import { SlotStatus } from "@prisma/client";
 import { AlertCircle, Clock, Loader2 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { getPortalUrls } from "@/lib/domains";
+import { generateCheckinQrSvg } from "@/lib/qr";
+import { formatStandardLocationLabel } from "@/lib/regions";
 import { parseKnockoutQuestions } from "@/lib/screening";
 import { ApplyWizard } from "./_components/ApplyWizard";
 import type { ApplyDocumentItem, ApplyPayload } from "./_components/types";
@@ -33,6 +36,17 @@ async function loadApplyPageData(token: string) {
       },
       documents: {
         orderBy: { createdAt: "asc" },
+      },
+      domicileProvince: { select: { name: true } },
+      domicileRegency: { select: { name: true } },
+      domicileDistrict: { select: { name: true } },
+      preferredLocations: {
+        select: {
+          provinceId: true,
+          regencyId: true,
+          districtId: true,
+          label: true,
+        },
       },
       interviewSlot: true,
     },
@@ -114,7 +128,25 @@ async function ApplyContent({
       waProfileName: candidate.waProfileName,
       fullName: candidate.fullName,
       domicile: candidate.domicile,
+      domicileProvinceId: candidate.domicileProvinceId,
+      domicileRegencyId: candidate.domicileRegencyId,
+      domicileDistrictId: candidate.domicileDistrictId,
+      domicileLabel:
+        formatStandardLocationLabel({
+          districtName: candidate.domicileDistrict?.name,
+          regencyName: candidate.domicileRegency?.name,
+          provinceName: candidate.domicileProvince?.name,
+        }) ||
+        candidate.domicile ||
+        null,
+      preferredLocations: candidate.preferredLocations.map((loc) => ({
+        provinceId: loc.provinceId,
+        regencyId: loc.regencyId,
+        districtId: loc.districtId,
+        label: loc.label,
+      })),
       status: candidate.status,
+      pdpConsentAt: candidate.pdpConsentAt?.toISOString() ?? null,
       rejectionReason: candidate.rejectionReason,
       knockoutPassedAt: candidate.knockoutPassedAt?.toISOString() ?? null,
     },
@@ -157,6 +189,9 @@ async function ApplyContent({
           interviewerName: candidate.interviewSlot.interviewerName,
           status: candidate.interviewSlot.status,
           bookedAt: candidate.interviewSlot.bookedAt?.toISOString() ?? null,
+          attendanceStatus: candidate.interviewSlot.attendanceStatus,
+          qrCheckinToken: candidate.interviewSlot.qrCheckinToken ?? null,
+          checkedInAt: candidate.interviewSlot.checkedInAt?.toISOString() ?? null,
         }
       : null,
     availableSlots: availableSlots.map((slot) => ({
@@ -168,7 +203,20 @@ async function ApplyContent({
     })),
   };
 
-  return <ApplyWizard initialData={payload} />;
+  const urls = getPortalUrls();
+  const qrCheckinSvg = candidate.interviewSlot?.qrCheckinToken
+    ? await generateCheckinQrSvg(
+        `${urls.jobs}/checkin/${candidate.interviewSlot.qrCheckinToken}`
+      )
+    : null;
+
+  return (
+    <ApplyWizard
+      initialData={payload}
+      initialQrCheckinSvg={qrCheckinSvg}
+      jobsBaseUrl={urls.jobs}
+    />
+  );
 }
 
 export default function ApplyPage({

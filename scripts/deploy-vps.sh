@@ -28,6 +28,7 @@ if [[ ! -f .env ]]; then
   SESS_SEC="$(openssl rand -hex 32)"
   ADM_PASS="$(openssl rand -hex 12)"
   CRON_SEC="$(openssl rand -hex 24)"
+  PAY_SEC="$(openssl rand -hex 24)"
 
   # Escape sed replacement safely using python3 or awk/node fallback, POSIX portable
   replace_var() {
@@ -52,11 +53,15 @@ if [[ ! -f .env ]]; then
   replace_var "AUTH_SESSION_SECRET" "$SESS_SEC"
   replace_var "ADMIN_PASSWORD" "$ADM_PASS"
   replace_var "CRON_SECRET" "$CRON_SEC"
+  replace_var "PAYMENT_WEBHOOK_SECRET" "$PAY_SEC"
 
   echo "[deploy] Generated .env with production HTTPS subdomains and secure random secrets."
   echo "[deploy] Generated ADMIN_PASSWORD: ${ADM_PASS} (save this safely, or edit .env)."
-  echo "[deploy] Reminder: Set GEMINI_API_KEY in .env when ready to enable live AI Vision OCR."
+  echo "[deploy] Reminder: Set GEMINI_API_KEY in .env when ready to enable live AI Vision OCR & Screening."
 fi
+
+# Ensure external reverse-proxy network exists so kuotakerja-app attaches cleanly
+docker network inspect sistemforwarding_sf_net >/dev/null 2>&1 || docker network create sistemforwarding_sf_net
 
 echo "[deploy] Building and starting PostgreSQL + KuotaKerja containers..."
 docker compose up -d --build --wait

@@ -52,7 +52,14 @@ const EnvSchema = z
       })
       .transform((v) => v === "true"),
     WHATSAPP_API_VERSION: z.string().min(1).default("v21.0"),
+    WA_QUEUE_BATCH_DELAY_MS: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(10000)
+      .default(350),
     GEMINI_API_KEY: z.string().optional(),
+    GEMINI_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
     WA_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
     WA_APP_SECRET: z.string().optional(),
     TOKEN_ENCRYPTION_KEY: z.string().min(1, "TOKEN_ENCRYPTION_KEY is required"),
@@ -61,6 +68,13 @@ const EnvSchema = z
       .min(32, "AUTH_SESSION_SECRET must be at least 32 characters"),
     ADMIN_PASSWORD: z.string().optional(),
     CRON_SECRET: z.string().optional(),
+    PAYMENT_WEBHOOK_SECRET: z.string().optional(),
+    DATA_RETENTION_DAYS: z.coerce
+      .number()
+      .int()
+      .min(30)
+      .max(3650)
+      .default(365),
   })
   .superRefine((data, ctx) => {
     if (!decodeEncryptionKey32(data.TOKEN_ENCRYPTION_KEY)) {
@@ -170,4 +184,9 @@ export function getAdminPassword(): string {
 
 export function getAuthSessionSecret(): string {
   return getEnv().AUTH_SESSION_SECRET;
+}
+
+export function getPaymentWebhookSecret(): string | null {
+  const val = getEnv().PAYMENT_WEBHOOK_SECRET;
+  return val && val.trim().length > 0 ? val.trim() : null;
 }

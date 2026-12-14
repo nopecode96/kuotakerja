@@ -37,6 +37,9 @@ yarn-error.log*
 # local uploaded documents
 /storage
 
+# downloaded region dataset cache
+/.cache
+
 # vercel
 .vercel
 

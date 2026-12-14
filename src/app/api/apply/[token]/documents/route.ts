@@ -7,8 +7,16 @@ import {
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { EnvValidationError } from "@/lib/env";
-import { verifyDocumentImage } from "@/lib/gemini";
+import {
+  evaluateCandidateProfileWithAi,
+  extractCvDocumentWithAi,
+  verifyDocumentImage,
+} from "@/lib/gemini";
 import { prisma } from "@/lib/prisma";
+import {
+  computeCandidateLocationMatch,
+  matchIndonesianRegionFromText,
+} from "@/lib/regions";
 import { saveApplicantDocument } from "@/lib/storage";
 
 const ALLOWED_MIME_TYPES = new Set([
@@ -40,7 +48,16 @@ export async function POST(
       project: {
         select: {
           id: true,
+          title: true,
+          category: true,
+          location: true,
+          description: true,
+          provinceId: true,
+          regencyId: true,
           requiredDocuments: true,
+          placementLocations: {
+            select: { provinceId: true, regencyId: true },
+          },
         },
       },
     },
@@ -233,12 +250,108 @@ export async function POST(
       if (nik && nik.length === 16 && !candidate.nik) {
         candidateUpdate.nik = nik;
       }
-      if (aiResult.extractedData.domicile && !candidate.domicile) {
-        candidateUpdate.domicile = aiResult.extractedData.domicile;
+      if (aiResult.extractedData.domicile) {
+        const matchedKtpRegion = await matchIndonesianRegionFromText(
+          aiResult.extractedData.domicile
+        );
+        if (!candidate.domicile) {
+          candidateUpdate.domicile =
+            matchedKtpRegion?.locationLabel || aiResult.extractedData.domicile;
+        }
+        if (matchedKtpRegion) {
+          if (!candidate.domicileProvinceId && matchedKtpRegion.provinceId) {
+            candidateUpdate.domicileProvince = {
+              connect: { id: matchedKtpRegion.provinceId },
+            };
+          }
+          if (!candidate.domicileRegencyId && matchedKtpRegion.regencyId) {
+            candidateUpdate.domicileRegency = {
+              connect: { id: matchedKtpRegion.regencyId },
+            };
+          }
+          if (!candidate.domicileDistrictId && matchedKtpRegion.districtId) {
+            candidateUpdate.domicileDistrict = {
+              connect: { id: matchedKtpRegion.districtId },
+            };
+          }
+        }
       }
       if (aiResult.extractedData.fullName && !candidate.fullName) {
         candidateUpdate.fullName = aiResult.extractedData.fullName;
       }
+    }
+
+    // Extract structured career/CV metadata when IJAZAH or PAKLARING is verified
+    if (
+      (docType === DocumentType.PAKLARING || docType === DocumentType.IJAZAH) &&
+      aiResult.verified
+    ) {
+      const cvData = await extractCvDocumentWithAi({
+        filePath: stored.filePath,
+        mimeType,
+        docType,
+      });
+      if (cvData) {
+        candidateUpdate.cvExtractedData = cvData as Prisma.InputJsonValue;
+        if (cvData.domicile && !candidate.domicileRegencyId) {
+          const cvRegion = await matchIndonesianRegionFromText(cvData.domicile);
+          if (cvRegion) {
+            if (!candidate.domicile) {
+              candidateUpdate.domicile =
+                cvRegion.locationLabel || cvData.domicile;
+            }
+            if (cvRegion.provinceId) {
+              candidateUpdate.domicileProvince = {
+                connect: { id: cvRegion.provinceId },
+              };
+            }
+            if (cvRegion.regencyId) {
+              candidateUpdate.domicileRegency = {
+                connect: { id: cvRegion.regencyId },
+              };
+            }
+          }
+        }
+      }
+    }
+
+    // Run AI Candidate Screening & Summary once all required docs are verified
+    if (allVerified) {
+      const match = computeCandidateLocationMatch(
+        {
+          domicileProvinceId: candidate.domicileProvinceId,
+          domicileRegencyId: candidate.domicileRegencyId,
+        },
+        {
+          provinceId: candidate.project.provinceId,
+          regencyId: candidate.project.regencyId,
+          placementLocations: candidate.project.placementLocations,
+        }
+      );
+      const aiEval = await evaluateCandidateProfileWithAi({
+        candidate: {
+          fullName: candidate.fullName ?? candidate.waProfileName,
+          domicile: candidate.domicile,
+          knockoutAnswers: candidate.knockoutAnswers,
+          cvExtractedData: candidate.cvExtractedData,
+          verifiedDocTypes: allDocs
+            .filter((d) => d.verificationStatus === DocumentVerificationStatus.VERIFIED)
+            .map((d) => d.type),
+          requiredDocCount: required.length,
+          locationMatchLabel: match.label,
+        },
+        project: {
+          title: candidate.project.title,
+          category: candidate.project.category,
+          location: candidate.project.location,
+          description: candidate.project.description,
+        },
+      });
+      candidateUpdate.aiMatchScore = aiEval.matchScore;
+      candidateUpdate.aiSummary = aiEval.summary;
+      candidateUpdate.aiStrengths = aiEval.strengths;
+      candidateUpdate.aiConcerns = aiEval.concerns;
+      candidateUpdate.aiEvaluatedAt = new Date();
     }
 
     await prisma.candidate.update({

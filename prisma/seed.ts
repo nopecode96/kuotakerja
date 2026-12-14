@@ -68,6 +68,15 @@ async function main() {
     },
   ];
 
+  const jawaBarat = await prisma.province.findUnique({ where: { code: "32" } });
+  const kotaBandung = await prisma.regency.findUnique({
+    where: { code: "32.73" },
+  });
+  const resolvedLocation =
+    jawaBarat && kotaBandung
+      ? `${kotaBandung.name}, ${jawaBarat.name}`
+      : "Bandung";
+
   const project = await prisma.project.upsert({
     where: {
       tenantId_code: {
@@ -77,8 +86,11 @@ async function main() {
     },
     update: {
       title: "Satpam Gedung & Area Komersial - Bandung",
+      category: "Keamanan / Satpam",
       clientName: "PT Graha Sentosa",
-      location: "Bandung",
+      location: resolvedLocation,
+      ...(jawaBarat ? { provinceId: jawaBarat.id } : {}),
+      ...(kotaBandung ? { regencyId: kotaBandung.id } : {}),
       status: ProjectStatus.ACTIVE,
       requiredDocuments: [
         DocumentType.KTP,
@@ -91,8 +103,11 @@ async function main() {
       tenantId: tenant.id,
       code: "#SATPAM-BDG",
       title: "Satpam Gedung & Area Komersial - Bandung",
+      category: "Keamanan / Satpam",
       clientName: "PT Graha Sentosa",
-      location: "Bandung",
+      location: resolvedLocation,
+      ...(jawaBarat ? { provinceId: jawaBarat.id } : {}),
+      ...(kotaBandung ? { regencyId: kotaBandung.id } : {}),
       description:
         "Rekrutmen massal tenaga keamanan (Satpam) bersertifikat Gada Pratama untuk penempatan area gedung & komersial Bandung.",
       status: ProjectStatus.ACTIVE,

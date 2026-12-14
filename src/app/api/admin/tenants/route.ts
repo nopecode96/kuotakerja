@@ -5,6 +5,7 @@ import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { topUpCredits } from "@/lib/credits";
 import { hashPassword } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
+import { formatStandardLocationLabel, resolveRegionSelection } from "@/lib/regions";
 
 const AdminActionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -20,6 +21,10 @@ const AdminActionSchema = z.discriminatedUnion("action", [
     waPhoneNumberId: z.string().trim().min(3),
     waDisplayNumber: z.string().trim().min(8),
     initialCredits: z.number().int().min(0).default(100),
+    headquartersLabel: z.string().trim().max(160).optional(),
+    provinceId: z.string().trim().optional(),
+    regencyId: z.string().trim().optional(),
+    districtId: z.string().trim().optional(),
   }),
   z.object({
     action: z.literal("TOPUP_TENANT"),
@@ -42,6 +47,8 @@ export async function GET() {
     prisma.tenant.findMany({
       orderBy: { createdAt: "desc" },
       include: {
+        province: { select: { name: true } },
+        regency: { select: { name: true } },
         _count: {
           select: { projects: true, candidates: true },
         },
@@ -75,6 +82,11 @@ export async function GET() {
       email: t.email,
       waPhoneNumberId: t.waPhoneNumberId,
       waDisplayNumber: t.waDisplayNumber,
+      headquartersLabel:
+        formatStandardLocationLabel({
+          regencyName: t.regency?.name,
+          provinceName: t.province?.name,
+        }) || t.headquartersLabel,
       creditBalance: t.creditBalance,
       projectCount: t._count.projects,
       candidateCount: t._count.candidates,
@@ -113,6 +125,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true, result: res });
   }
 
+  const region =
+    parsed.data.provinceId || parsed.data.regencyId || parsed.data.districtId
+      ? await resolveRegionSelection({
+          provinceId: parsed.data.provinceId ?? null,
+          regencyId: parsed.data.regencyId ?? null,
+          districtId: parsed.data.districtId ?? null,
+        })
+      : null;
+
   try {
     const created = await prisma.tenant.create({
       data: {
@@ -122,6 +143,11 @@ export async function POST(request: NextRequest) {
         passwordHash: hashPassword(parsed.data.password),
         waPhoneNumberId: parsed.data.waPhoneNumberId,
         waDisplayNumber: parsed.data.waDisplayNumber.replace(/\D/g, ""),
+        headquartersLabel:
+          parsed.data.headquartersLabel || region?.locationLabel || null,
+        provinceId: region?.provinceId ?? null,
+        regencyId: region?.regencyId ?? null,
+        districtId: region?.districtId ?? null,
         creditBalance: 0,
       },
     });
