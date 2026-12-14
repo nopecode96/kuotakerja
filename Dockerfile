@@ -33,10 +33,10 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN npx prisma generate
 RUN npm run build
 
-# 3. Minimal CLI deps for runtime prisma db push & tsx seed
+# 3. Minimal CLI deps for runtime prisma db push, seed, and region CLI scripts
 FROM base AS cli-deps
 WORKDIR /cli
-RUN npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund prisma@6.19.3 @prisma/client@6.19.3 tsx
+RUN npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund prisma@6.19.3 @prisma/client@6.19.3 tsx@4.23.16 zod@4.6.7 dotenv
 
 # 4. Production runtime image
 FROM base AS runner
@@ -55,7 +55,9 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
-COPY --from=builder --chown=nextjs:nodejs /app/src/lib/password.ts ./src/lib/password.ts
+COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
+COPY --from=builder --chown=nextjs:nodejs /app/src/lib ./src/lib
+COPY --from=builder --chown=nextjs:nodejs /app/tsconfig.json ./tsconfig.json
 COPY --from=builder --chown=nextjs:nodejs /app/package.json ./package.json
 COPY --from=cli-deps --chown=nextjs:nodejs /cli/node_modules ./node_modules
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
